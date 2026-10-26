@@ -53,7 +53,8 @@
     <style>
       :root { --brand:#6f42c1; --brand-d:#4a2a8a; --ink:#1f2937; --ink2:#4b5563; --muted:#6b7280; --line:#e9ecef; --soft:#f3eefc; --good:#0a7d47; --bad:#b42318; }
       [hidden] { display:none !important; }
-      body { padding-top:env(safe-area-inset-top); }
+      .busy { display:inline-flex; align-items:center; gap:6px; font-size:.8rem; color:var(--muted); }
+      .busy .spinner-border { width:.9rem; height:.9rem; border-width:.15em; color:var(--brand); }
       body { font-family:'Kanit',sans-serif; background:#f6f4fa; color:var(--ink); min-height:100vh; }
       .main-card { border:0; border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.08); background:#fff; }
       .hero { position:relative; background:linear-gradient(135deg,var(--brand) 0%,var(--brand-d) 100%); color:#fff; border-radius:16px 16px 0 0; padding:1.6rem 1.5rem 1.4rem 6.4rem; }
@@ -164,6 +165,7 @@
         .monthbar h2 { font-size:1.1rem; min-width:0; flex:1; }
         .acts { width:100%; margin-left:0; } .acts > * { flex:1; text-align:center; }
         .cd { height:48px; font-size:.82rem; } .cd .a { font-size:.56rem; }
+        .busy span:last-child { display:none; }
         .srcbox { padding:12px 10px 6px; } .src-h .hint { width:100%; } .src-row { padding:8px 6px; gap:4px 10px; } .src-row.child { padding-left:18px; } .src-row .amt { font-size:1rem; } .src-row.total .amt { font-size:1.12rem; }
         .list .hide-sm { display:none; }
         .list td, .list th { padding:7px 4px; }
@@ -183,6 +185,7 @@
             <button class="nav-btn" onclick="moveMonth(-1)" aria-label="เดือนก่อนหน้า"><i class="fa-solid fa-chevron-left"></i></button>
             <h2 id="monthTitle">&nbsp;</h2>
             <button class="nav-btn" onclick="moveMonth(1)" aria-label="เดือนถัดไป"><i class="fa-solid fa-chevron-right"></i></button>
+            <span class="busy" id="busy" role="status" hidden><span class="spinner-border" aria-hidden="true"></span><span></span></span>
             <span class="acts">
               <button class="ghost" onclick="goToday()">เดือนนี้</button>
               <button class="ghost" onclick="load(true)" title="โหลดข้อมูลล่าสุด"><i class="fa-solid fa-rotate"></i><span class="d-none d-sm-inline ms-1">รีเฟรช</span></button>
@@ -261,29 +264,61 @@
 
       function load(refresh) {
         document.getElementById('monthTitle').textContent = monthName(S.y, S.m);
-        document.getElementById('loading').hidden = false;
-        document.getElementById('body').hidden = true;
-        document.getElementById('chartBox').hidden = true;
-        document.getElementById('srcBox').hidden = true;
-        document.getElementById('filterNote').innerHTML = '';
         document.getElementById('err').innerHTML = '';
-        document.getElementById('kpis').innerHTML = '';
         const my = ++S.req;
+        const snap = !refresh && getPin() && readSnap(ym());
+        if (snap) { applyMonth(snap); setBusy('กำลังอัปเดต…'); }
+        else if (refresh && S.data && S.data.ym === ym()) setBusy('กำลังโหลดใหม่…');
+        else { showSpinner(); setBusy(''); }
+        fetchMonth(my, !!refresh);
+      }
+      function fetchMonth(my, refresh) {
         google.script.run
-          .withSuccessHandler(res => { if (my !== S.req) return; S.data = res; prepSources(); pickDefaultDay(); render(); })
+          .withSuccessHandler(res => {
+            if (my !== S.req) return;
+            applyMonth(res); saveSnap(ym(), res);
+            if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, true); } else setBusy('');
+          })
           .withFailureHandler(e => {
             if (my !== S.req) return;
+            setBusy('');
             const em = String(e && e.message || e);
             if (/(PIN|LOCKED):/.test(em)) {
               const had = !!getPin(); setPin('');
               showPin(/LOCKED:/.test(em) ? em.replace(/^.*?LOCKED:\s*/, '') : (had ? 'PIN ถูกเปลี่ยน กรุณากรอกใหม่' : ''));
               return;
             }
+            if (S.data && S.data.ym === ym() && !document.getElementById('body').hidden) {
+              document.getElementById('err').innerHTML = '<div class="alert alert-warning py-2 small">อัปเดตไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ' + esc(S.data.loadedAt) + ' (' + esc(em) + ')</div>';
+              return;
+            }
             document.getElementById('loading').hidden = true;
-            document.getElementById('err').innerHTML = '<div class="alert alert-danger">โหลดข้อมูลไม่สำเร็จ: ' + esc(e && e.message || e) + '</div>';
+            document.getElementById('err').innerHTML = '<div class="alert alert-danger">โหลดข้อมูลไม่สำเร็จ: ' + esc(em) + '</div>';
           })
-          .getExecMonth(ym(), !!refresh, getPin());
+          .getExecMonth(ym(), refresh, getPin());
       }
+
+      /* ===== [v4.13] โหลดเร็ว: แสดงข้อมูลที่จำไว้ในเครื่องทันที แล้วอัปเดตเบื้องหลัง ===== */
+      const SNAP_KEY = 'pexec_snap_v1';
+      function readSnap(k) { try { const o = JSON.parse(localStorage.getItem(SNAP_KEY) || '{}'); return o[k] || null; } catch (e) { return null; } }
+      function saveSnap(k, d) {
+        try {
+          const o = JSON.parse(localStorage.getItem(SNAP_KEY) || '{}'); o[k] = d;
+          Object.keys(o).sort().reverse().slice(3).forEach(x => { delete o[x]; });   // เก็บแค่ 3 เดือนล่าสุด
+          localStorage.setItem(SNAP_KEY, JSON.stringify(o));
+        } catch (e) {}
+      }
+      function clearSnaps() { try { localStorage.removeItem(SNAP_KEY); } catch (e) {} }
+      function setBusy(t) { const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || ''; }
+      function showSpinner() {
+        document.getElementById('loading').hidden = false;
+        document.getElementById('body').hidden = true;
+        document.getElementById('chartBox').hidden = true;
+        document.getElementById('srcBox').hidden = true;
+        document.getElementById('filterNote').innerHTML = '';
+        document.getElementById('kpis').innerHTML = '';
+      }
+      function applyMonth(res) { S.data = res; prepSources(); pickDefaultDay(); render(); }
 
       // วันที่เลือก: ถ้าอยู่นอกเดือนที่ดู ให้เลือกวันล่าสุดที่มีรายการ (หรือวันนี้ถ้าเป็นเดือนปัจจุบัน)
       function pickDefaultDay() {
@@ -544,6 +579,9 @@
         catch (e) { return ''; }
       })();
       function showPin(msg) {
+        // [v4.13] PIN ไม่ผ่าน: ซ่อนข้อมูลที่แสดงจากเครื่องและลบที่จำไว้
+        clearSnaps(); S.data = null; setBusy('');
+        showSpinner(); document.getElementById('err').innerHTML = '';
         document.getElementById('loading').hidden = true;
         document.getElementById('pinBox').hidden = false;
         document.getElementById('pinMsg').textContent = msg || '';
