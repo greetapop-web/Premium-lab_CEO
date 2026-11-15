@@ -35,9 +35,12 @@
                   let j; try { j = JSON.parse(t); } catch (e) { throw new Error('ได้หน้าเว็บกลับมาแทนข้อมูล - ตรวจว่า Deploy แบบ "ทุกคน" และลิงก์ลงท้าย /exec'); }
                   if (j.ok) ok(j.data); else fail(new Error(j.error));
                 })
-                .catch(e => fail(/Failed to fetch|Load failed|NetworkError/i.test(String(e && e.message)) && navigator.onLine
-                  ? new Error('ติดต่อ Apps Script ไม่ได้ - ตรวจ (1) ลิงก์ใน config.js ถูกต้อง ขึ้นต้น https://script.google.com/macros/s/ เพียงครั้งเดียว และลงท้าย /exec (2) Deploy เวอร์ชันใหม่ที่มี doPost แล้ว (3) ผู้มีสิทธิ์เข้าถึง = ทุกคน')
-                  : e));
+                .catch(e => {
+                  // [v4.18] เน็ตสะดุด / Google ขัดข้องชั่วคราว / iPhone พักแอปกลางคัน -> ติดป้าย net ให้หน้าเว็บลองใหม่เอง
+                  if (/Failed to fetch|Load failed|NetworkError|network connection was lost/i.test(String(e && e.message))) {
+                    const x = new Error('NET: เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ชั่วคราว (เน็ตสะดุด หรือ Google ขัดข้อง)'); x.net = true; fail(x);
+                  } else fail(e);
+                });
             };
           } });
           return p;
@@ -276,6 +279,7 @@
         google.script.run
           .withSuccessHandler(res => {
             if (my !== S.req) return;
+            S.retry = 0; S.retryOnShow = false; document.getElementById('err').innerHTML = '';
             applyMonth(res); saveSnap(ym(), res);
             if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, true); } else setBusy('');
           })
@@ -288,12 +292,24 @@
               showPin(/LOCKED:/.test(em) ? em.replace(/^.*?LOCKED:\s*/, '') : (had ? 'PIN ถูกเปลี่ยน กรุณากรอกใหม่' : ''));
               return;
             }
+            const net = /^NET:/.test(em) || /ไม่มีอินเทอร์เน็ต/.test(em);
+            // [v4.18] เน็ตสะดุด: ลองใหม่เองสูงสุด 2 ครั้ง (4 และ 10 วินาที) ไม่ต้องกดอะไร
+            if (net && (S.retry || 0) < 2) {
+              const wait = S.retry ? 10000 : 4000; S.retry = (S.retry || 0) + 1;
+              setBusy('ลองเชื่อมต่อใหม่…');
+              setTimeout(() => { if (my === S.req) fetchMonth(my, refresh); }, wait);
+              return;
+            }
+            S.retry = 0;
+            if (net) S.retryOnShow = true;   // กลับมาเปิดแอปอีกครั้ง จะลองใหม่ให้เอง
+            const msg = net ? 'ตอนนี้เชื่อมต่อไม่ได้ (เน็ตสะดุด หรือ Google ขัดข้องชั่วคราว)' : em.replace(/^NET:\s*/, '');
+            const again = ' <button class="btn btn-sm btn-outline-secondary ms-1 py-0" onclick="load(true)">ลองอีกครั้ง</button>';
             if (S.data && S.data.ym === ym() && !document.getElementById('body').hidden) {
-              document.getElementById('err').innerHTML = '<div class="alert alert-warning py-2 small">อัปเดตไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ' + esc(S.data.loadedAt) + ' (' + esc(em) + ')</div>';
+              document.getElementById('err').innerHTML = '<div class="alert alert-warning py-2 small">อัปเดตไม่สำเร็จ กำลังแสดงข้อมูลเมื่อ ' + esc(S.data.loadedAt) + ' · ' + esc(msg) + again + '</div>';
               return;
             }
             document.getElementById('loading').hidden = true;
-            document.getElementById('err').innerHTML = '<div class="alert alert-danger">โหลดข้อมูลไม่สำเร็จ: ' + esc(em) + '</div>';
+            document.getElementById('err').innerHTML = '<div class="alert alert-danger">โหลดข้อมูลไม่สำเร็จ: ' + esc(msg) + again + '</div>';
           })
           .getExecMonth(ym(), refresh, getPin());
       }
@@ -318,6 +334,8 @@
         document.getElementById('filterNote').innerHTML = '';
         document.getElementById('kpis').innerHTML = '';
       }
+      // [v4.18] กลับมาเปิดแอปหลังเชื่อมต่อไม่ได้ -> โหลดใหม่ให้เอง
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && S.retryOnShow) { S.retryOnShow = false; load(true); } });
       function applyMonth(res) { S.data = res; prepSources(); pickDefaultDay(); render(); }
 
       // วันที่เลือก: ถ้าอยู่นอกเดือนที่ดู ให้เลือกวันล่าสุดที่มีรายการ (หรือวันนี้ถ้าเป็นเดือนปัจจุบัน)
