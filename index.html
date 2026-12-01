@@ -148,6 +148,8 @@
       .list th { font-weight:500; color:var(--muted); font-size:.8rem; border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; }
       .list td { border-bottom:1px solid #f1f3f5; padding:8px; vertical-align:top; }
       .list .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+      .list .num .full { font-size:.72rem; color:#8a94a0; }
+      .disc { font-size:.74rem; color:#b45309; font-weight:500; }
       .list .no { color:var(--muted); width:28px; }
       .list .tests { color:var(--ink2); font-size:.86rem; }
       .list tfoot td { font-weight:600; border-top:2px solid var(--line); border-bottom:0; }
@@ -281,7 +283,7 @@
             if (my !== S.req) return;
             S.retry = 0; S.retryOnShow = false; document.getElementById('err').innerHTML = '';
             applyMonth(res); saveSnap(ym(), res);
-            if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, true); } else setBusy('');
+            if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, 'auto'); }   // [v4.27] อ่านใหม่เฉพาะไฟล์ที่ถูกแก้ else setBusy('');
           })
           .withFailureHandler(e => {
             if (my !== S.req) return;
@@ -378,6 +380,12 @@
         if (S.src === 'clinics' && !d.sources.some(s => s.kind === 'clinic' && s.found)) S.src = 'all';
         S.v = makeView();
       }
+      // [v4.27] ยอดก่อนส่วนลด (เช่น หมอนาวินลด 20%) ของแหล่งที่เลือก
+      const grossOf = s => (s.total && s.total.gross > s.total.amount + 0.5) ? s.total.gross : 0;
+      function discLine(s) {
+        const g = grossOf(s);
+        return g ? '<div class="disc">ก่อนลด' + (s.discountPct ? ' ' + s.discountPct + '%' : '') + ' ' + baht(g) + ' บาท</div>' : '';
+      }
       function selIds() {
         const d = S.data;
         if (S.src === 'all') return null;
@@ -436,7 +444,7 @@
         const row = (s, cls) => {
           const p = prev[s.id];
           const sub = s.found
-            ? s.total.people + ' ราย' + (p && p.found ? ' · เดือนก่อน ' + baht(p.total.amount) : '')
+            ? s.total.people + ' ราย' + (p && p.found ? ' · เดือนก่อน ' + baht(p.total.amount) : '') + discLine(s)
             : '<span class="missing">' + esc(s.note || 'ยังไม่มีข้อมูล') + '</span>' + (p && p.found ? ' เดือนก่อน ' + baht(p.total.amount) : '');
           const inner = '<i class="sw" style="background:' + (s.found ? s.color : '#d5d9de') + '"></i>' +
             '<div class="nm">' + esc(s.name) + '<div class="sub">' + sub + '</div></div>' +
@@ -449,7 +457,8 @@
         let h = '<div class="src-h"><span class="t"><i class="fa-solid fa-layer-group me-1" style="color:var(--brand)"></i>รายรับแยกตามแหล่ง</span><span class="hint">แตะแต่ละแหล่งเพื่อดูเฉพาะแหล่งนั้น</span></div>' +
           '<div class="share" aria-hidden="true">' + share + '</div>' +
           '<button class="src-row total' + (S.src === 'all' ? ' active' : '') + '" onclick="setSrc(\'all\')"><i class="sw" style="background:linear-gradient(135deg,#6f42c1,#0f9d8a)"></i>' +
-          '<div class="nm">รวมทุกแหล่ง<div class="sub">' + d.total.people + ' ราย · ' + d.sources.filter(s => s.found).length + ' แหล่ง</div></div>' +
+          '<div class="nm">รวมทุกแหล่ง<div class="sub">' + d.total.people + ' ราย · ' + d.sources.filter(s => s.found).length + ' แหล่ง' +
+          (grossOf(d) ? '<div class="disc">ก่อนส่วนลด ' + baht(d.total.gross) + ' บาท</div>' : '') + '</div></div>' +
           '<div class="amt">' + baht(all) + '<small>บาท</small><div class="pct">100%</div></div></button>';
         h += walk.map(s => row(s, '')).join('');
         h += '<button class="src-grp' + (S.src === 'clinics' ? ' active' : '') + '" onclick="setSrc(\'clinics\')"' + (clinFound.length ? '' : ' disabled') + '>' +
@@ -482,6 +491,8 @@
           if (pv.skipped && pv.skipped.length) cmp += '<br>ไม่รวม ' + esc(pv.skipped.join(', ')) + ' (เดือนนี้ยังไม่มีใบเสร็จ)';
         }
         const avg = t.days ? t.amount / t.days : 0;
+        const gross = S.v.srcs.reduce((a, s) => a + (s.total.gross || s.total.amount), 0);
+        if (gross > t.amount + 0.5) cmp = (cmp ? cmp + '<br>' : '') + '<span class="disc">ก่อนส่วนลด ' + baht(gross) + ' บาท (ลด ' + baht(gross - t.amount) + ')</span>';
         document.getElementById('kpis').innerHTML =
           kpi('main', S.src === 'all' ? 'รายรับรวมทุกแหล่ง' : 'รายรับ · ' + selLabel(), baht(t.amount), 'บาท', cmp) +
           kpi('', 'ผู้ป่วยทั้งเดือน', t.people.toLocaleString('th-TH'), 'ราย', 'เปิดตรวจ ' + t.days + ' วัน · ' + t.items + ' รายการรับเงิน') +
@@ -550,7 +561,8 @@
                (r.src && r.src !== 'walkin' && S.srcMap[r.src] ? '<span class="srctag" style="--c:' + S.srcMap[r.src].color + '">' + esc(S.srcMap[r.src].name) + '</span>' : '') +
                (r.sale ? '<span class="sale">ขายสินค้า</span>' : '') + (r.outOfMonth ? '<span class="warn">วันที่อยู่นอกเดือน</span>' : '') + '</div>' +
                '<div class="tests d-sm-none">' + esc(r.tests) + '</div></td>' +
-               '<td class="tests hide-sm">' + esc(r.tests) + '</td><td class="num">' + baht(r.price) + '</td>' +
+               '<td class="tests hide-sm">' + esc(r.tests) + '</td><td class="num">' + baht(r.price) +
+               (r.full && Math.abs(r.full - r.price) > 0.5 ? '<div class="full">(เต็ม ' + baht(r.full) + ')</div>' : '') + '</td>' +
                '<td class="res">' + (res || (r.sale ? '' : '<span class="none">–</span>')) + '</td></tr>';
       }
       const thead = '<thead><tr><th>#</th><th>ชื่อ-นามสกุล</th><th class="hide-sm">รายการตรวจ</th><th class="num">ราคา (บาท)</th><th>ผลในระบบ</th></tr></thead>';
@@ -620,6 +632,18 @@
           document.getElementById('pinInput').select();
         }).verifyPin(v);
       }
+      // [v4.27] ลิงก์ส่วนตัว ...github.io/Premium-lab_CEO/?k=xxxx -> เข้าดูได้เลย ไม่ต้องกรอก PIN (แม้เบราว์เซอร์ลบค่าที่จำไว้)
+      //         และเอา manifest ออก ให้ "เพิ่มไปยังหน้าจอโฮม" จำลิงก์ที่มี ?k ไว้ด้วย
+      (function () {
+        try {
+          const k = new URLSearchParams(location.search).get('k');
+          if (!k) return;
+          const v = 'k:' + k.replace(/[^A-Za-z0-9]/g, '');
+          S.pin = v;
+          try { localStorage.setItem('pexec_pin', v); } catch (e) {}
+          const m = document.querySelector('link[rel="manifest"]'); if (m) m.remove();
+        } catch (e) {}
+      })();
       // เริ่มต้น: ถ้าเปิดจากไอคอนแอป ขอ PIN ที่ฝากไว้ก่อน (รอไม่เกิน 0.8 วินาที)
       if (APP_ORIGIN && !getPin()) {
         let started = false;
