@@ -150,6 +150,18 @@
       .list .num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
       .list .num .full { font-size:.72rem; color:#8a94a0; }
       .disc { font-size:.74rem; color:#b45309; font-weight:500; }
+      /* [v4.43] เงินสด / เงินโอน (Walk-in) */
+      .pay { font-size:.74rem; color:#475569; margin-top:2px; display:flex; flex-wrap:wrap; gap:2px 10px; }
+      .pay b { font-weight:600; } .pay .c { color:#15803d; } .pay .t { color:#1d4ed8; } .pay .n { color:#9ca3af; }
+      .ptag { font-size:.68rem; border-radius:999px; padding:0 6px; margin-left:4px; white-space:nowrap; }
+      .ptag.cash { background:#dcfce7; color:#166534; } .ptag.transfer { background:#dbeafe; color:#1e40af; } .ptag.other { background:#f1f5f9; color:#475569; }
+      /* [v4.43] ป้ายกำลังอัปเดต: เวลาข้อมูล + วินาทีที่ผ่านไป + แถบความคืบหน้า (ประมาณจากรอบก่อน) */
+      .upd { display:none; margin:6px 0 2px; font-size:.8rem; color:#475569; }
+      .upd.on { display:block; }
+      .upd .row1 { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+      .upd .bar { height:4px; border-radius:4px; background:#ede9fe; overflow:hidden; margin-top:4px; }
+      .upd .bar i { display:block; height:100%; width:0; background:var(--brand); border-radius:4px; transition:width .9s linear; }
+      .upd.done { color:#15803d; } .upd.done .bar { display:none; }
       .list .no { color:var(--muted); width:28px; }
       .list .tests { color:var(--ink2); font-size:.86rem; }
       .list tfoot td { font-weight:600; border-top:2px solid var(--line); border-bottom:0; }
@@ -198,6 +210,7 @@
             </span>
           </div>
 
+          <div class="upd" id="upd" role="status" aria-live="polite"><div class="row1"><span class="spinner-border spinner-border-sm" style="color:var(--brand)" aria-hidden="true"></span><span id="updTxt"></span></div><div class="bar"><i id="updBar"></i></div></div>
           <div class="kpis" id="kpis"></div>
 
           <div class="srcbox" id="srcBox" hidden></div>
@@ -283,7 +296,9 @@
             if (my !== S.req) return;
             S.retry = 0; S.retryOnShow = false; document.getElementById('err').innerHTML = '';
             applyMonth(res); saveSnap(ym(), res);
-            if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, 'auto'); }   // [v4.27] อ่านใหม่เฉพาะไฟล์ที่ถูกแก้ else setBusy('');
+            // [v4.27] ข้อมูลเก่าเกินอายุ: อ่านใหม่เบื้องหลัง · [v4.43] แก้บั๊กไอคอนหมุนไม่หยุด (else เดิมอยู่ในคอมเมนต์)
+            if (res.stale && !refresh) { setBusy('กำลังอัปเดต…'); fetchMonth(my, 'auto'); }
+            else setBusy('');
           })
           .withFailureHandler(e => {
             if (my !== S.req) return;
@@ -327,7 +342,37 @@
         } catch (e) {}
       }
       function clearSnaps() { try { localStorage.removeItem(SNAP_KEY); } catch (e) {} }
-      function setBusy(t) { const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || ''; }
+      function setBusy(t) {
+        const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || '';
+        updProgress(t);
+      }
+      /* [v4.43] แสดงว่ากำลังอัปเดตถึงไหน: "ข้อมูลเมื่อ 20:59 · กำลังอัปเดต 6 / ~16 วิ" + แถบ แล้วขึ้น "✓ อัปเดตแล้ว" */
+      const UPD = { t0: 0, timer: 0, est: 0, was: false };
+      function updEst() { try { return +localStorage.getItem('pexec_upd_ms') || 16000; } catch (e) { return 16000; } }
+      function updProgress(t) {
+        const box = document.getElementById('upd'), txt = document.getElementById('updTxt'), bar = document.getElementById('updBar');
+        clearInterval(UPD.timer);
+        if (t) {
+          if (!UPD.was) { UPD.t0 = Date.now(); UPD.est = updEst(); }
+          UPD.was = true;
+          box.className = 'upd on'; box.querySelector('.spinner-border').hidden = false;
+          const tick = () => {
+            const sec = Math.round((Date.now() - UPD.t0) / 1000), est = Math.max(3, Math.round(UPD.est / 1000));
+            const at = S.data && S.data.loadedAt ? 'ข้อมูลเมื่อ ' + String(S.data.loadedAt).slice(-5) + ' · ' : '';
+            txt.textContent = at + t.replace(/…$/, '') + ' ' + sec + ' / ~' + est + ' วินาที' + (sec > est + 10 ? ' (นานกว่าปกติ รอสักครู่)' : '');
+            bar.style.width = Math.min(95, Math.round((Date.now() - UPD.t0) / UPD.est * 100)) + '%';
+          };
+          tick(); UPD.timer = setInterval(tick, 1000);
+        } else if (UPD.was) {
+          UPD.was = false;
+          const ms = Date.now() - UPD.t0;
+          if (ms > 1500) try { localStorage.setItem('pexec_upd_ms', String(Math.round(ms))); } catch (e) {}
+          bar.style.width = '100%';
+          box.className = 'upd on done'; box.querySelector('.spinner-border').hidden = true;
+          txt.textContent = '✓ อัปเดตแล้ว · ข้อมูลล่าสุดเมื่อ ' + (S.data && S.data.loadedAt ? String(S.data.loadedAt).slice(-5) : '') + ' น.';
+          UPD.timer = setTimeout(() => { if (!UPD.was) box.className = 'upd'; }, 4000);
+        }
+      }
       function showSpinner() {
         document.getElementById('loading').hidden = false;
         document.getElementById('body').hidden = true;
@@ -351,7 +396,8 @@
         const d = S.data;
         document.getElementById('loading').hidden = true;
         const link = document.getElementById('sheetLink');
-        link.hidden = !d.sheetUrl; // ฉบับเปิดสาธารณะ: ไม่มีลิงก์ไฟล์ link.href = d.sheetUrl || '#';
+        link.hidden = !d.sheetUrl;   // ฉบับเปิดสาธารณะ: ไม่มีลิงก์ไฟล์
+        link.href = d.sheetUrl || '#';
         if (!d.found) {
           document.getElementById('srcBox').hidden = true;
           document.getElementById('err').innerHTML = '<div class="empty-box"><i class="fa-regular fa-folder-open fa-2x mb-2"></i><div>ยังไม่มีแท็บ <b>' + esc(d.tabName) +
@@ -385,6 +431,17 @@
       function discLine(s) {
         const g = grossOf(s);
         return g ? '<div class="disc">ก่อนลด' + (s.discountPct ? ' ' + s.discountPct + '%' : '') + ' ' + baht(g) + ' บาท</div>' : '';
+      }
+      /** [v4.43] เงินสด / เงินโอน / ยังไม่ระบุ (Walk-in เขียนไว้ด้านหลังตาราง) */
+      function payLine(p) {
+        if (!p || !(p.cash || p.transfer || p.other)) return '';
+        return '<div class="pay"><span class="c">💵 เงินสด <b>' + baht(p.cash) + '</b></span><span class="t">📲 เงินโอน <b>' + baht(p.transfer) + '</b></span>' +
+          (p.other ? '<span>อื่น ๆ ' + baht(p.other) + '</span>' : '') + (p.none ? '<span class="n">ยังไม่ระบุ ' + baht(p.none) + '</span>' : '') + '</div>';
+      }
+      function paySum(rows) {
+        const o = { cash: 0, transfer: 0, other: 0, none: 0 }; let any = false;
+        rows.forEach(r => { if (r.pay === undefined) return; any = true; o[r.pay || 'none'] += r.price || 0; });
+        return any ? o : null;
       }
       function selIds() {
         const d = S.data;
@@ -444,7 +501,7 @@
         const row = (s, cls) => {
           const p = prev[s.id];
           const sub = s.found
-            ? s.total.people + ' ราย' + (p && p.found ? ' · เดือนก่อน ' + baht(p.total.amount) : '') + discLine(s)
+            ? s.total.people + ' ราย' + (p && p.found ? ' · เดือนก่อน ' + baht(p.total.amount) : '') + discLine(s) + payLine(s.total.pay)
             : '<span class="missing">' + esc(s.note || 'ยังไม่มีข้อมูล') + '</span>' + (p && p.found ? ' เดือนก่อน ' + baht(p.total.amount) : '');
           const inner = '<i class="sw" style="background:' + (s.found ? s.color : '#d5d9de') + '"></i>' +
             '<div class="nm">' + esc(s.name) + '<div class="sub">' + sub + '</div></div>' +
@@ -562,6 +619,7 @@
                (r.sale ? '<span class="sale">ขายสินค้า</span>' : '') + (r.outOfMonth ? '<span class="warn">วันที่อยู่นอกเดือน</span>' : '') + '</div>' +
                '<div class="tests d-sm-none">' + esc(r.tests) + '</div></td>' +
                '<td class="tests hide-sm">' + esc(r.tests) + '</td><td class="num">' + baht(r.price) +
+               (r.pay ? '<div><span class="ptag ' + r.pay + '">' + (r.pay === 'cash' ? 'เงินสด' : r.pay === 'transfer' ? 'เงินโอน' : 'อื่น ๆ') + '</span></div>' : '') +
                (r.full && Math.abs(r.full - r.price) > 0.5 ? '<div class="full">(เต็ม ' + baht(r.full) + ')</div>' : '') + '</td>' +
                '<td class="res">' + (res || (r.sale ? '' : '<span class="none">–</span>')) + '</td></tr>';
       }
@@ -577,7 +635,7 @@
           document.getElementById('listPill').textContent = x.people + ' ราย · ' + baht(x.amount) + ' บาท';
           box.innerHTML = rows.length
             ? '<div class="table-responsive"><table class="list">' + thead + '<tbody>' + rows.map(rowHtml).join('') + '</tbody>' +
-              '<tfoot><tr><td></td><td>รวมวันนี้ ' + x.people + ' ราย</td><td class="hide-sm"></td><td class="num">' + baht(x.amount) + '</td><td></td></tr></tfoot></table></div>'
+              '<tfoot><tr><td></td><td>รวมวันนี้ ' + x.people + ' ราย' + payLine(paySum(rows)) + '</td><td class="hide-sm"></td><td class="num">' + baht(x.amount) + '</td><td></td></tr></tfoot></table></div>'
             : '<div class="empty-box">ไม่มีรายการรับเงินในวันนี้' + (S.src === 'all' ? '' : ' (' + esc(selLabel()) + ')') + '</div>';
         } else {
           const t = d.total;
@@ -587,11 +645,11 @@
           let html = '';
           days.forEach(k => {
             const x = d.days[k], rows = d.rows.filter(r => (r.date || 'ไม่ระบุวันที่') === k);
-            html += '<tr class="dayrow"><td colspan="3" class="hide-sm-colspan">' + esc(/^\d/.test(k) ? dayLong(k) : k) + ' · ' + x.people + ' ราย</td><td class="num">' + baht(x.amount) + '</td><td></td></tr>' +
+            html += '<tr class="dayrow"><td colspan="3" class="hide-sm-colspan">' + esc(/^\d/.test(k) ? dayLong(k) : k) + ' · ' + x.people + ' ราย' + payLine(paySum(rows)) + '</td><td class="num">' + baht(x.amount) + '</td><td></td></tr>' +
                     rows.map(rowHtml).join('');
           });
           box.innerHTML = '<div class="table-responsive"><table class="list">' + thead + '<tbody>' + html + '</tbody>' +
-            '<tfoot><tr><td></td><td>รวมทั้งเดือน ' + t.people + ' ราย</td><td class="hide-sm"></td><td class="num">' + baht(t.amount) + '</td><td></td></tr></tfoot></table></div>';
+            '<tfoot><tr><td></td><td>รวมทั้งเดือน ' + t.people + ' ราย' + payLine(paySum(d.rows)) + '</td><td class="hide-sm"></td><td class="num">' + baht(t.amount) + '</td><td></td></tr></tfoot></table></div>';
         }
       }
 
