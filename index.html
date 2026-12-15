@@ -21,7 +21,8 @@
         const ACTIONS = { getExecMonth: (ym, refresh, pin) => ({ action: 'month', ym: ym, refresh: refresh, pin: pin }),
                           verifyPin: pin => ({ action: 'verify', pin: pin }),
                         getReceipts: (ym, refresh, pin) => ({ action: 'receipts', ym: ym, refresh: refresh, pin: pin }),   // [v4.44] ใบรับของ
-                        getReceiptFile: (k, pin) => ({ action: 'receipt', k: k, pin: pin }) };
+                        getReceiptFile: (k, pin) => ({ action: 'receipt', k: k, pin: pin }),
+                        getReceiptThumbs: (keys, pin) => ({ action: 'thumbs', keys: keys, pin: pin }) };
         function runner() {
           let ok = () => {}, fail = () => {};
           const p = new Proxy({}, { get(t, k) {
@@ -190,7 +191,9 @@
         .list .hide-sm { display:none; }
         .list td, .list th { padding:7px 4px; }
       }
-      /* ===== [v4.44] แท็บ ใบรับของ ===== */
+      /* ===== [v4.44/4.45] แท็บ ใบรับของ ===== */
+      .rcmode .monthbar .nav-btn, .rcmode #monthTitle, .rcmode .acts > .ghost:first-child { display:none !important; }
+      .rcmode .acts { margin-left:auto; width:auto; }
       .vtabs { display:flex; gap:4px; background:#ece7f6; border-radius:999px; padding:4px; margin:0 0 14px; max-width:420px; }
       .vtabs button { flex:1; border:0; background:transparent; border-radius:999px; padding:7px 0; font-size:.95rem; color:#5b4a86; }
       .vtabs button.on { background:#fff; color:var(--brand); font-weight:600; box-shadow:0 1px 4px rgba(0,0,0,.1); }
@@ -235,6 +238,26 @@
       .rcv-in img, .rcv-in canvas { display:block; width:100%; height:auto; background:#fff; border-radius:4px; margin:0 auto 8px; }
       .rcv-msg { text-align:center; opacity:.8; padding:40px 10px; font-size:.9rem; }
       .rcv-note { text-align:center; font-size:.75rem; opacity:.7; margin:4px 0 8px; }
+      .rc-sec { display:flex; justify-content:space-between; font-size:.88rem; font-weight:600; color:var(--brand); margin:6px 4px 8px; }
+      .rc-sec span:last-child { color:var(--muted); font-weight:400; font-size:.8rem; }
+      .rc-new { font-size:.62rem; background:#ef4444; color:#fff; border-radius:999px; padding:1px 7px; margin-left:6px; vertical-align:2px; font-weight:500; }
+      .rc-n .t mark { background:#fde68a; padding:0 1px; border-radius:2px; }
+      .rc-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+      .rc-fd { position:relative; text-align:left; background:#fff; border:1px solid #ebe6f5; border-radius:14px; padding:12px; }
+      .rc-fd:hover { border-color:var(--brand); }
+      .rc-fd .ic { font-size:1.7rem; line-height:1; display:block; }
+      .rc-fd b { display:block; margin-top:6px; font-size:.95rem; }
+      .rc-fd small { display:block; color:var(--muted); font-size:.74rem; margin-top:2px; }
+      .rc-fd .dot { position:absolute; top:10px; right:10px; font-size:.62rem; background:#ef4444; color:#fff; border-radius:999px; padding:1px 7px; }
+      .rc-back { border:0; background:transparent; color:var(--brand); padding:2px 2px 8px; font-size:.92rem; }
+      .rc-ftitle { display:flex; gap:12px; align-items:center; background:#fff; border:1px solid #ebe6f5; border-radius:14px; padding:12px 14px; margin-bottom:6px; }
+      .rc-ftitle .ic { font-size:2rem; line-height:1; }
+      .rc-ftitle b { font-size:1.05rem; } .rc-ftitle small { display:block; color:var(--muted); font-size:.8rem; }
+      .rc-mh { display:flex; justify-content:space-between; font-size:.82rem; font-weight:600; color:#374151; background:#ece7f6; border-radius:8px; margin:12px 0 8px; padding:5px 12px; }
+      .rc-mh span:last-child { font-weight:400; color:var(--muted); }
+      .rc-n .t { display:flex; align-items:center; min-width:0; }
+      .rc-n .t .tn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
+      .rc-new { flex:none; }
     </style>
   </head>
   <body>
@@ -289,14 +312,12 @@
             <button class="btn text-white px-4" style="background:var(--brand)" type="submit" id="pinBtn">เข้าดู</button>
           </form>
 
-          <!-- [v4.44] ใบรับของ -->
+          <!-- [v4.45] ใบรับของ (แบ่งตามโฟลเดอร์) -->
           <div id="rcView" hidden>
             <div class="rc-tools">
               <div class="rc-search"><i class="fa-solid fa-magnifying-glass"></i><input id="rcQ" type="search" placeholder="ค้นชื่อไฟล์ / ชื่อบริษัท…" oninput="rcSetQ(this.value)" aria-label="ค้นหาใบรับของ"></div>
             </div>
-            <div class="rc-chips" id="rcChips"></div>
-            <div id="rcKpi"></div>
-            <div id="rcList"></div>
+            <div id="rcBody"></div>
             <div class="note" id="rcFoot"></div>
           </div>
           <div class="rcv" id="rcv" hidden role="dialog" aria-modal="true" aria-label="ดูใบรับของ">
@@ -419,7 +440,7 @@
           localStorage.setItem(SNAP_KEY, JSON.stringify(o));
         } catch (e) {}
       }
-      function clearSnaps() { try { localStorage.removeItem(SNAP_KEY); } catch (e) {} }
+      function clearSnaps() { try { localStorage.removeItem(SNAP_KEY); localStorage.removeItem('pexec_rc'); } catch (e) {} }
       function setBusy(t) {
         const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || '';
         updProgress(t);
@@ -743,11 +764,10 @@
         }
       }
 
-      /* ===== [v4.44] แท็บ ใบรับของ (อ่านจากโฟลเดอร์ "รายการรับน้ำยา" ผ่าน Premium Search) ===== */
-      const RC = { m: {}, files: {}, order: [], cat: 'all', q: '', shown: [], cur: -1, req: 0, fileReq: 0, zoom: 1, pdf: null };
+      /* ===== [v4.44 → v4.45] แท็บ ใบรับของ: แบ่งตามโฟลเดอร์ · ล่าสุด 5 ไฟล์อยู่บนสุด (อ่านจากโฟลเดอร์ "รายการรับน้ำยา" ผ่าน Premium Search) ===== */
+      const RC = { data: null, th: {}, thWait: {}, files: {}, order: [], folder: null, q: '', shown: [], cur: -1, req: 0, fileReq: 0, zoom: 1, pdf: null };
       const RC_CATS = ['Tube', 'DTX', 'Strip ตรวจ', 'เครื่อง CBC', 'เครื่อง chem', 'เอกสารอื่นๆ'];
-      const RC_TAG = { 'Tube': ['#ede9fe', '#5b21b6'], 'DTX': ['#fce7f3', '#9d174d'], 'Strip ตรวจ': ['#fef3c7', '#92400e'],
-                       'เครื่อง CBC': ['#dbeafe', '#1e40af'], 'เครื่อง chem': ['#dcfce7', '#166534'], 'เอกสารอื่นๆ': ['#f1f5f9', '#475569'] };
+      const RC_NEW_DAYS = 7, RC_LATEST = 5, RC_SNAP = 'pexec_rc';
       S.tab = 'inc';
       function setTab(t) {
         S.tab = t;
@@ -758,97 +778,125 @@
         if (t === 'rc') { rcBusy(''); loadRc(false); }
         else {
           document.getElementById('rcView').hidden = true; rcBusy('');
+          document.getElementById('monthTitle').textContent = monthName(S.y, S.m);
           if (S.incDirty || !S.data || S.data.ym !== ym()) { S.incDirty = false; load(false); }
         }
       }
       function rcBusy(t) { const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || ''; }
       function loadRc(refresh) {
-        document.getElementById('monthTitle').textContent = monthName(S.y, S.m);
-        const key = ym(), my = ++RC.req, have = RC.m[key];
-        const view = document.getElementById('rcView');
+        const my = ++RC.req, view = document.getElementById('rcView');
         if (!document.getElementById('pinBox').hidden) { view.hidden = true; return; }
         view.hidden = false;
-        if (have) renderRc(have);
-        else { document.getElementById('rcChips').innerHTML = ''; document.getElementById('rcKpi').innerHTML = ''; document.getElementById('rcFoot').textContent = '';
-               document.getElementById('rcList').innerHTML = '<div class="rc-empty"><div class="spinner-border" style="color:var(--brand)" role="status"></div><div class="mt-2">กำลังโหลดใบรับของ…</div></div>'; }
-        rcBusy(have ? 'กำลังอัปเดต…' : 'กำลังโหลด…');
+        if (!RC.data) { try { const s = JSON.parse(localStorage.getItem(RC_SNAP) || 'null'); if (s && s.items) RC.data = s; } catch (e) {} }
+        if (RC.data) renderRc();
+        else { document.getElementById('rcFoot').textContent = '';
+               document.getElementById('rcBody').innerHTML = '<div class="rc-empty"><div class="spinner-border" style="color:var(--brand)" role="status"></div><div class="mt-2">กำลังโหลดใบรับของ…</div></div>'; }
+        rcBusy(RC.data ? 'กำลังอัปเดต…' : 'กำลังโหลด…');
         google.script.run
           .withSuccessHandler(res => {
             if (my !== RC.req) return;
-            rcBusy(''); RC.m[res.ym] = res;
-            if (res.ym === ym() && S.tab === 'rc') renderRc(res);
+            rcBusy(''); RC.data = res;
+            try { localStorage.setItem(RC_SNAP, JSON.stringify(res)); } catch (e) {}
+            if (S.tab === 'rc') renderRc();
           })
           .withFailureHandler(e => {
             if (my !== RC.req) return;
             rcBusy('');
             const em = String(e && e.message || e);
-            if (/(PIN|LOCKED):/.test(em)) {
-              view.hidden = true; const had = !!getPin(); setPin('');
-              showPin(/LOCKED:|ลิงก์ส่วนตัว/.test(em) ? em.replace(/^.*?(LOCKED|PIN):\s*/, '') : (had ? 'PIN ถูกเปลี่ยน กรุณากรอกใหม่' : ''));
-              return;
-            }
+            if (/(PIN|LOCKED):/.test(em)) { rcPinFail(em); return; }
             const msg = esc(em.replace(/^NET:\s*/, '')) + ' <button class="btn btn-sm btn-outline-secondary ms-1 py-0" onclick="loadRc(true)">ลองอีกครั้ง</button>';
-            if (have) document.getElementById('rcFoot').innerHTML = '<span class="down">อัปเดตไม่สำเร็จ: ' + msg + '</span>';
-            else document.getElementById('rcList').innerHTML = '<div class="alert alert-danger">โหลดใบรับของไม่สำเร็จ: ' + msg + '</div>';
+            if (RC.data) document.getElementById('rcFoot').innerHTML = '<span class="down">อัปเดตไม่สำเร็จ: ' + msg + '</span>';
+            else document.getElementById('rcBody').innerHTML = '<div class="alert alert-danger">โหลดใบรับของไม่สำเร็จ: ' + msg + '</div>';
           })
-          .getReceipts(key, !!refresh, getPin());
+          .getReceipts('all', !!refresh, getPin());
       }
-      function rcSetQ(v) { RC.q = String(v || '').trim().toLowerCase(); const d = RC.m[ym()]; if (d) renderRcList(d); }
-      function rcSetCat(c) { RC.cat = c; const d = RC.m[ym()]; if (d) renderRc(d); }
-      function rcGo(ymv) { const p = ymv.split('-').map(Number); S.y = p[0]; S.m = p[1]; S.incDirty = true; loadRc(false); }
-      function rcCatsOf(items) {
-        const c = {}; items.forEach(x => { c[x.cat] = c[x.cat] || { n: 0, amt: 0, miss: 0 }; c[x.cat].n++; if (x.amt != null) c[x.cat].amt += x.amt; else c[x.cat].miss++; });
-        const names = RC_CATS.filter(n => c[n]).concat(Object.keys(c).filter(n => RC_CATS.indexOf(n) < 0).sort());
-        return { c: c, names: names };
+      function rcPinFail(em) {
+        rcClose(); document.getElementById('rcView').hidden = true;
+        RC.data = null; RC.th = {}; RC.files = {}; RC.order = [];
+        try { localStorage.removeItem(RC_SNAP); } catch (e) {}
+        const had = !!getPin(); setPin('');
+        showPin(/LOCKED:|ลิงก์ส่วนตัว/.test(em) ? em.replace(/^.*?(LOCKED|PIN):\s*/, '') : (had ? 'PIN ถูกเปลี่ยน กรุณากรอกใหม่' : ''));
       }
-      function renderRc(d) {
-        const cs = rcCatsOf(d.items);
-        if (RC.cat !== 'all' && !cs.c[RC.cat]) RC.cat = 'all';
-        document.getElementById('rcChips').innerHTML = d.items.length ? ['all'].concat(cs.names).map(n =>
-          '<button class="' + (RC.cat === n ? 'on' : '') + '" onclick="rcSetCat(this.dataset.c)" data-c="' + esc(n) + '">' + (n === 'all' ? 'ทั้งหมด' : esc(n)) +
-          '<small>' + (n === 'all' ? d.items.length : cs.c[n].n) + '</small></button>').join('') : '';
-        renderRcList(d);
+      function rcSetQ(v) { RC.q = String(v || '').trim().toLowerCase(); if (RC.data) renderRc(); }
+      function rcFolder(name) { RC.folder = name; const q = document.getElementById('rcQ'); if (q.value) { q.value = ''; RC.q = ''; } renderRc(); window.scrollTo(0, 0); }
+      function rcIsNew(x) { const p = x.date.split('-').map(Number), t = TODAY.split('-').map(Number);
+        return (new Date(t[0], t[1] - 1, t[2]) - new Date(p[0], p[1] - 1, p[2])) / 86400000 < RC_NEW_DAYS; }
+      function rcDate(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }); }
+      function rcDateW(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }); }
+      function rcThumb(x) { const t = RC.th[x.k] || x.th || ''; return /^data:image\//.test(t) ? t : ''; }
+      function rcHi(s) {
+        const e = esc(s); if (!RC.q) return e;
+        const q = esc(RC.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        try { return e.replace(new RegExp(q, 'gi'), m => '<mark>' + m + '</mark>'); } catch (er) { return e; }
       }
-      function renderRcList(d) {
-        const q = RC.q;
-        const items = d.items.filter(x => (RC.cat === 'all' || x.cat === RC.cat) && (!q || x.q.indexOf(q) >= 0 || x.cat.toLowerCase().indexOf(q) >= 0));
-        RC.shown = items;
-        const kpi = document.getElementById('rcKpi'), list = document.getElementById('rcList');
-        document.getElementById('rcFoot').textContent = d.items.length ? 'ยอดเงินอ่านจากใบอัตโนมัติ อาจคลาดเคลื่อนได้ · ข้อมูลจากโฟลเดอร์ "รายการรับน้ำยา" อัปเดตทุก 30 นาที' + (d.updatedAt ? ' (ล่าสุด ' + esc(d.updatedAt) + ')' : '') : '';
-        if (!d.items.length) {
-          kpi.innerHTML = '';
-          const others = Object.keys(d.months || {}).sort().reverse().slice(0, 6);
-          list.innerHTML = '<div class="rc-empty"><div style="font-size:2rem">📦</div>ยังไม่มีใบรับของในเดือน' + esc(monthName(S.y, S.m)) +
-            (others.length ? '<div class="mt-2 small">เดือนที่มีข้อมูล:</div>' + others.map(k => { const p = k.split('-').map(Number);
-              return '<button class="ghost" onclick="rcGo(\'' + k + '\')">' + esc(TH_MONTHS[p[1] - 1] + ' ' + (p[0] + 543)) + ' (' + d.months[k] + ')</button>'; }).join('') : '') + '</div>';
-          return;
-        }
-        const sum = items.reduce((a, x) => a + (x.amt || 0), 0), miss = items.filter(x => x.amt == null).length;
-        const days = {}; items.forEach(x => days[x.date] = 1);
-        const cs = rcCatsOf(items);
-        kpi.innerHTML = '<div class="rc-kpi"><span>' + (RC.cat === 'all' ? 'เดือนนี้' : esc(RC.cat)) + ' รับของ <b>' + Object.keys(days).length + '</b> วัน · <b>' + items.length + '</b> ใบ</span>' +
-          '<span>ยอดรวม <b>' + baht(sum) + '</b> บาท' + (miss ? ' <small class="text-muted">(ไม่มียอด ' + miss + ' ใบ)</small>' : '') + '</span></div>' +
-          (RC.cat === 'all' && cs.names.length > 1 ? '<div class="rc-cats">' + cs.names.map(n => esc(n) + ' ' + (cs.c[n].amt ? baht(cs.c[n].amt) : '–')).join(' · ') + '</div>' : '');
-        if (!items.length) { list.innerHTML = '<div class="rc-empty">ไม่พบไฟล์ที่ค้นหา</div>'; return; }
-        let html = '', last = '';
-        items.forEach((x, i) => {
-          if (x.date !== last) {
-            last = x.date;
-            const p = x.date.split('-').map(Number);
-            const lbl = new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'short', year: '2-digit' });
-            const dsum = items.filter(y => y.date === x.date).reduce((a, y) => a + (y.amt || 0), 0);
-            html += '<div class="rc-day"><span>' + (x.date === TODAY ? 'วันนี้ · ' : '') + esc(lbl) + '</span><span>' + (dsum ? baht(dsum) + ' บาท' : '') + '</span></div>';
+      function rcItem(x, i, sub) {
+        const th = rcThumb(x);
+        return '<button class="rc-it" onclick="rcOpen(' + i + ')">' +
+          '<span class="rc-th" data-k="' + esc(x.k) + '"' + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + (x.src === 'pdf' ? '<span class="pdf">PDF</span>' : '') + '</span>' +
+          '<span class="rc-n"><span class="t"><span class="tn">' + rcHi(x.name) + '</span>' + (rcIsNew(x) ? '<span class="rc-new">ใหม่</span>' : '') + '</span><small>' + sub + '</small></span>' +
+          '<span class="rc-r">' + (x.amt != null ? '<span class="rc-amt"' + (x.amtSrc === 'ocr' ? ' title="อ่านจากใบอัตโนมัติ"' : '') + '>' + baht(x.amt) + ' ฿</span>' : '<span class="rc-amt none">ไม่มียอด</span>') + '</span></button>';
+      }
+      const rcSum = list => list.reduce((a, x) => a + (x.amt || 0), 0);
+      const rcKind = x => (x.src === 'pdf' ? 'PDF' + (x.pages ? ' ' + x.pages + ' หน้า' : '') : 'รูปภาพ') + (x.note ? ' · ' + x.note : '');
+      function renderRc() {
+        const d = RC.data, box = document.getElementById('rcBody');
+        const all = d.items || [];
+        document.getElementById('rcFoot').textContent = all.length ? 'ยอดเงินอ่านจากใบอัตโนมัติ อาจคลาดเคลื่อนได้ · ข้อมูลจากโฟลเดอร์ "รายการรับน้ำยา" อัปเดตทุก 30 นาที' + (d.updatedAt ? ' (ล่าสุด ' + d.updatedAt + ')' : '') : '';
+        let html = '';
+        if (RC.q) {                                    // ค้นหาจากทุกโฟลเดอร์
+          RC.shown = all.filter(x => x.q.indexOf(RC.q) >= 0 || x.cat.toLowerCase().indexOf(RC.q) >= 0);
+          html = '<div class="rc-sec"><span>พบ ' + RC.shown.length + ' ไฟล์</span><span>' + (rcSum(RC.shown) ? 'ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</span></div>' +
+            (RC.shown.length ? RC.shown.map((x, i) => rcItem(x, i, '📁 ' + esc(x.cat) + ' · ' + esc(rcDate(x.date)))).join('') : '<div class="rc-empty">ไม่พบไฟล์ที่ค้นหา</div>') +
+            '<div class="note">ค้นได้ทั้งชื่อไฟล์ และข้อความในใบ (เช่น ชื่อบริษัท)</div>';
+        } else if (RC.folder !== null) {               // ในโฟลเดอร์
+          RC.shown = all.filter(x => x.cat === RC.folder);
+          html = '<button class="rc-back" onclick="rcFolder(null)"><i class="fa-solid fa-chevron-left me-1"></i>โฟลเดอร์ทั้งหมด</button>' +
+            '<div class="rc-ftitle"><span class="ic">📂</span><span><b>' + esc(RC.folder) + '</b><small>' + RC.shown.length + ' ไฟล์' + (rcSum(RC.shown) ? ' · ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</small></span></div>';
+          if (!RC.shown.length) html += '<div class="rc-empty">ยังไม่มีไฟล์ในโฟลเดอร์นี้</div>';
+          let last = '';
+          RC.shown.forEach((x, i) => {
+            const m = x.date.substring(0, 7);
+            if (m !== last) {
+              last = m; const p = m.split('-').map(Number), ms = rcSum(RC.shown.filter(y => y.date.substring(0, 7) === m));
+              html += '<div class="rc-mh"><span>' + esc(monthName(p[0], p[1])) + '</span><span>' + (ms ? baht(ms) + ' บาท' : '–') + '</span></div>';
+            }
+            html += rcItem(x, i, esc(rcDateW(x.date)) + ' · ' + esc(rcKind(x)));
+          });
+        } else {                                       // หน้าแรก: ล่าสุด + โฟลเดอร์
+          if (!all.length) {
+            RC.shown = [];
+            box.innerHTML = '<div class="rc-empty"><div style="font-size:2rem">📦</div>ยังไม่มีใบรับของ<div class="small mt-1">ระบบอ่านจากโฟลเดอร์ "รายการรับน้ำยา" ทุก 30 นาที</div></div>';
+            return;
           }
-          const tag = RC_TAG[x.cat] || ['#ede9fe', '#5b21b6'];
-          const th = /^data:image\//.test(x.th) ? x.th : '';
-          const sub = (x.src === 'pdf' ? 'PDF' + (x.pages ? ' · ' + x.pages + ' หน้า' : '') : 'รูปภาพ') + (x.note ? ' · ' + x.note : '');
-          html += '<button class="rc-it" onclick="rcOpen(' + i + ')">' +
-            '<span class="rc-th"' + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + (th ? '' : '<i class="fa-regular fa-file"></i>') + (x.src === 'pdf' ? '<span class="pdf">PDF</span>' : '') + '</span>' +
-            '<span class="rc-n"><span class="t">' + esc(x.name) + '</span><small>' + esc(sub) + '</small></span>' +
-            '<span class="rc-r">' + (x.amt != null ? '<span class="rc-amt"' + (x.amtSrc === 'ocr' ? ' title="อ่านจากใบอัตโนมัติ"' : '') + '>' + baht(x.amt) + ' ฿</span>' : '<span class="rc-amt none">ไม่มียอด</span>') +
-            '<br><span class="rc-tag" style="background:' + tag[0] + ';color:' + tag[1] + '">' + esc(x.cat) + '</span></span></button>';
-        });
-        list.innerHTML = html;
+          RC.shown = all.slice(0, RC_LATEST);
+          html = '<div class="rc-sec"><span>🆕 ล่าสุด</span><span>' + (d.updatedAt ? 'อัปเดต ' + esc(d.updatedAt) : '') + '</span></div>' +
+            RC.shown.map((x, i) => rcItem(x, i, esc(x.cat) + ' · ' + esc(rcDate(x.date)))).join('');
+          const cats = {}; all.forEach(x => { (cats[x.cat] = cats[x.cat] || []).push(x); });
+          const names = RC_CATS.concat(Object.keys(cats).filter(n => RC_CATS.indexOf(n) < 0).sort());
+          html += '<div class="rc-sec mt-3"><span>📁 โฟลเดอร์</span><span>ทั้งหมด ' + all.length + ' ไฟล์</span></div><div class="rc-grid">' +
+            names.map(n => {
+              const l = cats[n] || [], nw = l.filter(rcIsNew).length;
+              return '<button class="rc-fd" data-c="' + esc(n) + '" onclick="rcFolder(this.dataset.c)">' + (nw ? '<span class="dot">ใหม่ ' + nw + '</span>' : '') +
+                '<span class="ic">📁</span><b>' + esc(n) + '</b><small>' + l.length + ' ไฟล์' + (l.length ? ' · ล่าสุด ' + esc(rcDate(l[0].date)) : '') + '</small></button>';
+            }).join('') + '</div>';
+        }
+        box.innerHTML = html;
+        rcLoadThumbs();
+      }
+      // รูปย่อ: ขอเฉพาะไฟล์ที่กำลังแสดง แล้วจำไว้
+      function rcLoadThumbs() {
+        const need = RC.shown.filter(x => !RC.th[x.k] && !x.th && !RC.thWait[x.k]).map(x => x.k).slice(0, 60);
+        if (!need.length) return;
+        need.forEach(k => RC.thWait[k] = 1);
+        google.script.run
+          .withSuccessHandler(m => {
+            need.forEach(k => delete RC.thWait[k]);
+            Object.keys(m || {}).forEach(k => { if (/^data:image\//.test(m[k])) RC.th[k] = m[k]; });
+            document.querySelectorAll('#rcBody .rc-th[data-k]').forEach(el => { const t = RC.th[el.dataset.k]; if (t && !el.style.backgroundImage) el.style.backgroundImage = 'url(\'' + t + '\')'; });
+            if (RC.shown.some(x => !RC.th[x.k] && !x.th && !RC.thWait[x.k] && need.indexOf(x.k) < 0)) rcLoadThumbs();
+          })
+          .withFailureHandler(() => need.forEach(k => delete RC.thWait[k]))
+          .getReceiptThumbs(need, getPin());
       }
 
       /* ----- ดูไฟล์เต็มจอในหน้าเดิม ----- */
@@ -870,14 +918,14 @@
       function rcShow() {
         const x = RC.shown[RC.cur]; if (!x) return rcClose();
         document.getElementById('rcvName').textContent = x.name;
-        document.getElementById('rcvSub').textContent = x.cat + ' · ' + dayShort(x.date) + (x.amt != null ? ' · ' + baht(x.amt) + ' บาท' : '');
+        document.getElementById('rcvSub').textContent = x.cat + ' · ' + rcDateW(x.date) + (x.amt != null ? ' · ' + baht(x.amt) + ' บาท' : '');
         document.getElementById('rcvPos').textContent = 'ไฟล์ ' + (RC.cur + 1) + ' จาก ' + RC.shown.length;
         document.getElementById('rcvPrev').disabled = RC.cur <= 0;
         document.getElementById('rcvNext').disabled = RC.cur >= RC.shown.length - 1;
         const body = document.getElementById('rcvBody');
         body.scrollTop = 0; body.scrollLeft = 0;
         const my = ++RC.fileReq;
-        const th = /^data:image\//.test(x.th) ? x.th : '';
+        const th = rcThumb(x);
         body.innerHTML = '<div class="rcv-in">' + (th ? '<img src="' + th + '" alt="" style="filter:blur(1px);opacity:.6">' : '') + '<div class="rcv-msg"><span class="spinner-border spinner-border-sm me-2"></span>กำลังเปิดไฟล์…</div></div>';
         const got = RC.files[x.k];
         if (got) return rcRender(got, x, my);
@@ -890,7 +938,7 @@
           .withFailureHandler(e => {
             if (my !== RC.fileReq) return;
             const em = String(e && e.message || e);
-            if (/(PIN|LOCKED):/.test(em)) { rcClose(); document.getElementById('rcView').hidden = true; setPin(''); showPin('กรุณากรอก PIN อีกครั้ง'); return; }
+            if (/(PIN|LOCKED):/.test(em)) { rcPinFail(em); return; }
             body.innerHTML = '<div class="rcv-msg">เปิดไฟล์ไม่สำเร็จ: ' + esc(em.replace(/^NET:\s*/, '')) + '<div class="mt-3"><button style="width:auto;border-radius:999px;padding:0 16px" onclick="rcShow()">ลองอีกครั้ง</button></div></div>';
           })
           .getReceiptFile(x.k, getPin());
