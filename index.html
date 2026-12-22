@@ -253,8 +253,21 @@
       .rc-ftitle { display:flex; gap:12px; align-items:center; background:#fff; border:1px solid #ebe6f5; border-radius:14px; padding:12px 14px; margin-bottom:6px; }
       .rc-ftitle .ic { font-size:2rem; line-height:1; }
       .rc-ftitle b { font-size:1.05rem; } .rc-ftitle small { display:block; color:var(--muted); font-size:.8rem; }
-      .rc-mh { display:flex; justify-content:space-between; font-size:.82rem; font-weight:600; color:#374151; background:#ece7f6; border-radius:8px; margin:12px 0 8px; padding:5px 12px; }
-      .rc-mh span:last-child { font-weight:400; color:var(--muted); }
+      /* [v4.50] เดือน = เส้นบางๆ ตัวเล็ก · ชื่อโฟลเดอร์ = แถบม่วงติดด้านบนตลอดตอนเลื่อน */
+      .rc-mh { display:flex; align-items:center; gap:10px; font-size:.76rem; color:#5b6472; margin:10px 4px 5px; line-height:1.3; }
+      .rc-mh::after { content:""; flex:1; height:1px; background:#e5def3; order:1; }
+      .rc-mh span:last-child:not(:first-child) { order:2; }
+      .rc-head { position:sticky; top:max(6px, env(safe-area-inset-top)); z-index:20; display:flex; align-items:center; gap:10px; background:var(--brand); color:#fff; border-radius:14px; padding:8px 14px 8px 8px; margin-bottom:8px; box-shadow:0 4px 14px rgba(76,40,140,.28); }
+      .rc-head button { width:38px; height:38px; flex:none; border:0; border-radius:50%; background:rgba(255,255,255,.2); color:#fff; }
+      .rc-head button:hover { background:rgba(255,255,255,.34); }
+      .rc-head .ic { font-size:1.5rem; line-height:1; flex:none; }
+      .rc-head .nm { flex:1; min-width:0; } .rc-head .nm b { display:block; font-size:1.12rem; font-weight:600; line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+      .rc-head small { display:block; font-size:.74rem; color:#efe9ff; line-height:1.3; }
+      .rc-head .sum { text-align:right; flex:none; } .rc-head .sum b { font-size:1rem; font-weight:600; white-space:nowrap; }
+      .rc-sw { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin:0 0 4px; padding:2px 0 4px; } .rc-sw::-webkit-scrollbar { display:none; }
+      .rc-sw button { flex:none; font-size:.8rem; border:1px solid #d6cdea; border-radius:999px; padding:4px 12px; color:#4c3b7a; background:#fff; white-space:nowrap; }
+      .rc-sw button.on { background:#ece7f6; border-color:var(--brand); color:var(--brand); font-weight:600; }
+      .rc-infd .rc-it { padding:6px 10px 6px 6px; margin-bottom:6px; } .rc-infd .rc-th { width:42px; height:52px; }
       .rc-n .t { display:flex; align-items:center; min-width:0; }
       .rc-n .t .tn { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
       .rc-new { flex:none; }
@@ -785,6 +798,7 @@
       const RC_NEW_DAYS = 7, RC_LATEST = 5, RC_SNAP = 'pexec_rc';
       S.tab = 'inc';
       function setTab(t) {
+        const moved = S.tab !== t;
         S.tab = t;
         document.getElementById('tInc').classList.toggle('on', t === 'inc');
         document.getElementById('tRc').classList.toggle('on', t === 'rc');
@@ -796,6 +810,7 @@
           document.getElementById('monthTitle').textContent = monthName(S.y, S.m);
           if (S.incDirty || !S.data || S.data.ym !== ym()) { S.incDirty = false; load(false); }
         }
+        if (moved) navPush();
       }
       function rcBusy(t) { const b = document.getElementById('busy'); b.hidden = !t; b.lastElementChild.textContent = t || ''; }
       function loadRc(refresh) {
@@ -833,7 +848,62 @@
         showPin(/LOCKED:|ลิงก์ส่วนตัว/.test(em) ? em.replace(/^.*?(LOCKED|PIN):\s*/, '') : (had ? 'PIN ถูกเปลี่ยน กรุณากรอกใหม่' : ''));
       }
       function rcSetQ(v) { RC.q = String(v || '').trim().toLowerCase(); if (RC.data) renderRc(); }
-      function rcFolder(name) { RC.folder = name; const q = document.getElementById('rcQ'); if (q.value) { q.value = ''; RC.q = ''; } renderRc(); window.scrollTo(0, 0); }
+      function rcFolder(name) {
+        const was = RC.folder;
+        RC.folder = name; const q = document.getElementById('rcQ'); if (q.value) { q.value = ''; RC.q = ''; }
+        renderRc(); window.scrollTo(0, 0);
+        const on = document.querySelector('.rc-sw .on'); if (on) on.parentNode.scrollLeft = on.offsetLeft - on.parentNode.offsetLeft - 60;
+        if (was === name) return;
+        if (was === null) navPush(); else navReplace();   // สลับโฟลเดอร์ไปมา กดย้อนกลับครั้งเดียวออกมาหน้าโฟลเดอร์ทั้งหมด
+      }
+
+      /* ===== [v4.50] ปุ่มย้อนกลับของเบราว์เซอร์ (และปุ่ม/ท่าปัดย้อนกลับของมือถือ) =====
+       * ดูไฟล์ -> โฟลเดอร์ -> หน้าใบรับของ -> รายรับ ย้อนทีละขั้น ไม่หลุดออกจากเว็บ
+       * เว็บแอป Apps Script ใช้ google.script.history · แอปบนมือถือ (github.io) ใช้ history ปกติ */
+      const NAV = { s: 0, cur: 0, quiet: false, p: {}, base: null };
+      const navGs = () => window.google && google.script && google.script.history && google.script.history.push ? google.script.history : null;
+      function navView() {
+        const open = !document.getElementById('rcv').hidden, x = open ? RC.shown[RC.cur] : null;
+        return { t: S.tab, f: RC.folder, v: x ? x.k + '#' + (x.dn || 0) : '' };
+      }
+      function navSend(kind) {
+        if (NAV.quiet) return;
+        const st = navView();
+        if (kind === 'push') { NAV.cur = ++NAV.s; } else if (!NAV.cur) { NAV.base = st; }
+        st.s = NAV.cur;
+        try {
+          const g = navGs();
+          if (g) g[kind](st, NAV.p, ''); else window.history[kind + 'State'](st, '');
+        } catch (e) {}
+      }
+      function navPush() { navSend('push'); }
+      function navReplace() { navSend('replace'); }
+      function navPop(st) {
+        if (!st || typeof st.s !== 'number') st = Object.assign({ s: 0 }, NAV.base);
+        const back = st.s < NAV.cur, now = navView();
+        NAV.cur = st.s;
+        if (!document.getElementById('pinBox').hidden) return;
+        if (!RC.q && now.t === st.t && now.f === st.f && now.v === st.v) {
+          if (back) window.history.back();   // ปิดไฟล์/โฟลเดอร์ด้วยปุ่มในหน้าไปแล้ว: ข้ามขั้นที่ซ้ำ ไม่ต้องกดสองครั้ง
+          return;
+        }
+        NAV.quiet = true;
+        try {
+          if (!document.getElementById('rcv').hidden) rcClose();
+          if (S.tab !== st.t) setTab(st.t);
+          if (st.t === 'rc' && RC.data) {
+            if (RC.folder !== st.f || RC.q) rcFolder(st.f);
+            if (st.v) { const i = RC.shown.findIndex(x => x.k + '#' + (x.dn || 0) === st.v); if (i >= 0) rcOpen(i); }
+          } else RC.folder = st.f;
+        } finally { NAV.quiet = false; }
+      }
+      function navInit() {
+        NAV.base = navView();
+        try {
+          const g = navGs();
+          if (g) g.setChangeHandler(e => navPop(e && e.state)); else window.addEventListener('popstate', e => navPop(e.state));
+        } catch (e) {}
+      }
       function rcIsNew(x) { return !!RC.unread[x.k]; }   // [v4.47] ป้าย "ใหม่" = ยังไม่มีใครเปิดดู (เปิดแล้วหาย)
       function rcDate(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }); }
       function rcDateW(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short', year: '2-digit' }); }
@@ -885,15 +955,18 @@
             '<div class="note">ค้นได้ทั้งชื่อไฟล์ และข้อความในใบ (เช่น ชื่อบริษัท)</div>';
         } else if (RC.folder !== null) {               // ในโฟลเดอร์
           const inF = all.filter(x => x.cat === RC.folder); RC.shown = rcSplit(inF);
-          html = '<button class="rc-back" onclick="rcFolder(null)"><i class="fa-solid fa-chevron-left me-1"></i>โฟลเดอร์ทั้งหมด</button>' +
-            '<div class="rc-ftitle"><span class="ic">📂</span><span><b>' + esc(RC.folder) + '</b><small>' + inF.length + ' ไฟล์' + (RC.shown.length > inF.length ? ' (' + RC.shown.length + ' ใบ)' : '') + (rcSum(RC.shown) ? ' · ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</small></span></div>';
+          const fn = RC_CATS.concat([...new Set(all.map(x => x.cat))].filter(n => RC_CATS.indexOf(n) < 0).sort());
+          html = '<div class="rc-head"><button onclick="rcFolder(null)" aria-label="กลับไปโฟลเดอร์ทั้งหมด" title="กลับไปโฟลเดอร์ทั้งหมด"><i class="fa-solid fa-chevron-left"></i></button>' +
+            '<span class="ic">📂</span><div class="nm"><small>กำลังดูโฟลเดอร์</small><b>' + esc(RC.folder) + '</b></div>' +
+            '<div class="sum">' + (rcSum(RC.shown) ? '<b>' + baht(rcSum(RC.shown)) + ' ฿</b>' : '') + '<small>' + inF.length + ' ไฟล์' + (RC.shown.length > inF.length ? ' (' + RC.shown.length + ' ใบ)' : '') + '</small></div></div>' +
+            '<div class="rc-sw" aria-label="สลับโฟลเดอร์">' + fn.map(n => '<button data-c="' + esc(n) + '"' + (n === RC.folder ? ' class="on" aria-current="true"' : '') + ' onclick="rcFolder(this.dataset.c)">' + esc(n) + '</button>').join('') + '</div>';
           if (!RC.shown.length) html += '<div class="rc-empty">ยังไม่มีไฟล์ในโฟลเดอร์นี้</div>';
           let last = '';
           RC.shown.forEach((x, i) => {
             const m = x.date.substring(0, 7);
             if (m !== last) {
-              last = m; const p = m.split('-').map(Number), ms = rcSum(RC.shown.filter(y => y.date.substring(0, 7) === m));
-              html += '<div class="rc-mh"><span>' + esc(monthName(p[0], p[1])) + '</span><span>' + (ms ? baht(ms) + ' บาท' : '–') + '</span></div>';
+              last = m; const p = m.split('-').map(Number), im = RC.shown.filter(y => y.date.substring(0, 7) === m), ms = rcSum(im);
+              html += '<div class="rc-mh"><span>' + esc(monthName(p[0], p[1])) + '</span>' + (im.length > 1 && ms ? '<span>รวม ' + baht(ms) + ' ฿</span>' : '') + '</div>';   // มีใบเดียว ไม่ต้องบอกยอดซ้ำ
             }
             html += rcItem(x, i, esc(rcDateW(x.date)) + ' · ' + esc(rcKind(x)));
           });
@@ -918,7 +991,10 @@
                 '<span class="ic">📁</span><b>' + esc(n) + '</b><small>' + l.length + ' ไฟล์' + (l.length ? ' · ล่าสุด ' + esc(rcDate(l[0].date)) : '') + '</small></button>';
             }).join('') + '</div>';
         }
+        box.classList.toggle('rc-infd', !RC.q && RC.folder !== null);
+        const sw0 = document.querySelector('.rc-sw'), sl = sw0 ? sw0.scrollLeft : 0;
         box.innerHTML = html;
+        const sw1 = document.querySelector('.rc-sw'); if (sw1) sw1.scrollLeft = sl;
         rcLoadThumbs();
       }
       // รูปย่อ: ขอเฉพาะไฟล์ที่กำลังแสดง แล้วจำไว้
@@ -1004,13 +1080,16 @@
         const v = document.getElementById('rcv'); v.hidden = false;
         document.body.style.overflow = 'hidden';
         rcShow();
+        navPush();
       }
       function rcClose() {
+        const was = !document.getElementById('rcv').hidden;
         document.getElementById('rcv').hidden = true; document.body.style.overflow = '';
         document.getElementById('rcvBody').innerHTML = ''; RC.fileReq++;
         if (RC.dirty) { RC.dirty = false; if (S.tab === 'rc' && RC.data) renderRc(); }   // [v4.47] อัปเดตป้ายใหม่หลังปิดหน้าดูไฟล์
+        if (was) navReplace();
       }
-      function rcStep(k) { const n = RC.cur + k; if (n < 0 || n >= RC.shown.length) return; RC.cur = n; RC.zoom = 1; rcShow(); }
+      function rcStep(k) { const n = RC.cur + k; if (n < 0 || n >= RC.shown.length) return; RC.cur = n; RC.zoom = 1; rcShow(); navReplace(); }
       function rcZoom(k) {
         const steps = [1, 1.5, 2, 3, 4]; let i = steps.indexOf(RC.zoom); i = Math.max(0, Math.min(steps.length - 1, (i < 0 ? 0 : i) + k));
         RC.zoom = steps[i]; const inn = document.querySelector('#rcvBody .rcv-in'); if (inn) inn.style.width = (RC.zoom * 100) + '%';
@@ -1177,6 +1256,7 @@
       } else {
         load(false);
       }
+      navInit();
       setTimeout(() => rcCheck(true), 1500);   // [v4.47] เปิดแอปแล้วเช็กใบรับของใหม่
     </script>
   </body>
