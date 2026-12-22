@@ -843,7 +843,27 @@
         const q = esc(RC.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         try { return e.replace(new RegExp(q, 'gi'), m => '<mark>' + m + '</mark>'); } catch (er) { return e; }
       }
-      function rcItem(x, i, sub) {
+      /* ===== [v4.49] ไฟล์ที่สแกนหลายใบไว้ด้วยกัน: แยกแสดงทีละใบ (ในโฟลเดอร์และตอนค้นหา) =====
+       * ยอดของใบลดหนี้ติดลบ · ใบเสร็จ/สำเนาแสดงไว้ให้ดู แต่ไม่นับยอด ผลรวมจึงเท่ากับยอดของทั้งไฟล์ */
+      const RC_DOC = { invoice: 'ใบส่งของ', credit: 'ใบลดหนี้', receipt: 'ใบเสร็จรับเงิน (ไม่นับยอด)', copy: 'สำเนา (ไม่นับยอด)' };
+      function rcSplit(list) {
+        const out = [];
+        list.forEach(x => {
+          if (!x.docs || x.docs.length < 2) { out.push(x); return; }
+          x.docs.forEach((d, i) => out.push(Object.assign({}, x, { doc: d, dn: i + 1, dt: x.docs.length, amt: d.u ? (d.t === 'credit' ? -d.a : d.a) : null, raw: d.a })));
+        });
+        return out;
+      }
+      const rcDocT = x => (RC_DOC[x.doc.t] || 'ใบส่งของ') + (x.doc.n ? ' ' + x.doc.n : '');
+      function rcDocItem(x, i, cat) {
+        const cr = x.doc.t === 'credit', off = !x.doc.u, th = x.doc.p === 1 ? rcThumb(x) : '';
+        return '<button class="rc-it' + (rcIsNew(x) ? ' unread' : '') + '" onclick="rcOpen(' + i + ')">' +
+          '<span class="rc-th"' + (x.doc.p === 1 ? ' data-k="' + esc(x.k) + '"' : '') + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + (x.doc.p === 1 ? '' : '<b style="font-size:.8rem;font-weight:600">' + x.dn + '/' + x.dt + '</b>') + '<span class="pdf">PDF</span></span>' +
+          '<span class="rc-n"><span class="t"><span class="tn">' + esc(rcDocT(x)) + '</span>' + (rcIsNew(x) ? '<span class="rc-new">ใหม่</span>' : '') + '</span><small>' + cat + 'ใบที่ ' + x.dn + ' จาก ' + x.dt + ' · ' + rcHi(x.name) + '</small></span>' +
+          '<span class="rc-r"><span class="rc-amt' + (off ? ' none' : '') + '"' + (cr ? ' style="color:#dc2626"' : '') + '>' + (off ? '(' + baht(x.raw) + ')' : (cr ? '−' + baht(x.raw) : baht(x.raw)) + ' ฿') + '</span></span></button>';
+      }
+      function rcItem(x, i, sub, cat) {
+        if (x.doc) return rcDocItem(x, i, cat || '');
         const th = rcThumb(x);
         return '<button class="rc-it' + (rcIsNew(x) ? ' unread' : '') + '" onclick="rcOpen(' + i + ')">' +
           '<span class="rc-th" data-k="' + esc(x.k) + '"' + (th ? ' style="background-image:url(\'' + th + '\')"' : '') + '>' + (x.src === 'pdf' ? '<span class="pdf">PDF</span>' : '') + '</span>' +
@@ -858,14 +878,15 @@
         document.getElementById('rcFoot').textContent = all.length ? 'ยอดเงินอ่านจากใบอัตโนมัติ อาจคลาดเคลื่อนได้ · ข้อมูลจากโฟลเดอร์ "รายการรับน้ำยา" อัปเดตทุก 30 นาที' + (d.updatedAt ? ' (ล่าสุด ' + d.updatedAt + ')' : '') : '';
         let html = '';
         if (RC.q) {                                    // ค้นหาจากทุกโฟลเดอร์
-          RC.shown = all.filter(x => x.q.indexOf(RC.q) >= 0 || x.cat.toLowerCase().indexOf(RC.q) >= 0);
-          html = '<div class="rc-sec"><span>พบ ' + RC.shown.length + ' ไฟล์</span><span>' + (rcSum(RC.shown) ? 'ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</span></div>' +
-            (RC.shown.length ? RC.shown.map((x, i) => rcItem(x, i, '📁 ' + esc(x.cat) + ' · ' + esc(rcDate(x.date)))).join('') : '<div class="rc-empty">ไม่พบไฟล์ที่ค้นหา</div>') +
+          const hit = all.filter(x => x.q.indexOf(RC.q) >= 0 || x.cat.toLowerCase().indexOf(RC.q) >= 0);
+          RC.shown = rcSplit(hit);
+          html = '<div class="rc-sec"><span>พบ ' + hit.length + ' ไฟล์</span><span>' + (rcSum(RC.shown) ? 'ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</span></div>' +
+            (RC.shown.length ? RC.shown.map((x, i) => rcItem(x, i, '📁 ' + esc(x.cat) + ' · ' + esc(rcDate(x.date)), '📁 ' + esc(x.cat) + ' · ')).join('') : '<div class="rc-empty">ไม่พบไฟล์ที่ค้นหา</div>') +
             '<div class="note">ค้นได้ทั้งชื่อไฟล์ และข้อความในใบ (เช่น ชื่อบริษัท)</div>';
         } else if (RC.folder !== null) {               // ในโฟลเดอร์
-          RC.shown = all.filter(x => x.cat === RC.folder);
+          const inF = all.filter(x => x.cat === RC.folder); RC.shown = rcSplit(inF);
           html = '<button class="rc-back" onclick="rcFolder(null)"><i class="fa-solid fa-chevron-left me-1"></i>โฟลเดอร์ทั้งหมด</button>' +
-            '<div class="rc-ftitle"><span class="ic">📂</span><span><b>' + esc(RC.folder) + '</b><small>' + RC.shown.length + ' ไฟล์' + (rcSum(RC.shown) ? ' · ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</small></span></div>';
+            '<div class="rc-ftitle"><span class="ic">📂</span><span><b>' + esc(RC.folder) + '</b><small>' + inF.length + ' ไฟล์' + (RC.shown.length > inF.length ? ' (' + RC.shown.length + ' ใบ)' : '') + (rcSum(RC.shown) ? ' · ยอดรวม ' + baht(rcSum(RC.shown)) + ' บาท' : '') + '</small></span></div>';
           if (!RC.shown.length) html += '<div class="rc-empty">ยังไม่มีไฟล์ในโฟลเดอร์นี้</div>';
           let last = '';
           RC.shown.forEach((x, i) => {
@@ -887,7 +908,7 @@
           const nU = all.filter(rcIsNew).length;
           html = '<div class="rc-sec"><span>🆕 ล่าสุด' + (nU ? ' · <span style="color:#dc2626">ใหม่ ' + nU + ' ไฟล์</span>' : '') + '</span><span>' +
             (nU ? '<button class="rc-readall" onclick="rcReadAll()">อ่านทั้งหมด</button> · ' : '') + (d.updatedAt ? 'อัปเดต ' + esc(d.updatedAt) : '') + '</span></div>' +
-            RC.shown.map((x, i) => rcItem(x, i, esc(x.cat) + ' · ' + esc(rcDate(x.date)))).join('');
+            RC.shown.map((x, i) => rcItem(x, i, esc(x.cat) + ' · ' + esc(rcDate(x.date)) + (x.docs && x.docs.length > 1 ? ' · ' + x.docs.length + ' ใบในไฟล์' : ''))).join('');
           const cats = {}; all.forEach(x => { (cats[x.cat] = cats[x.cat] || []).push(x); });
           const names = RC_CATS.concat(Object.keys(cats).filter(n => RC_CATS.indexOf(n) < 0).sort());
           html += '<div class="rc-sec mt-3"><span>📁 โฟลเดอร์</span><span>ทั้งหมด ' + all.length + ' ไฟล์</span></div><div class="rc-grid">' +
@@ -996,15 +1017,15 @@
       }
       function rcShow() {
         const x = RC.shown[RC.cur]; if (!x) return rcClose();
-        document.getElementById('rcvName').textContent = x.name;
-        document.getElementById('rcvSub').textContent = x.cat + ' · ' + rcDateW(x.date) + (x.amt != null ? ' · ' + baht(x.amt) + ' บาท' : '');
-        document.getElementById('rcvPos').textContent = 'ไฟล์ ' + (RC.cur + 1) + ' จาก ' + RC.shown.length;
+        document.getElementById('rcvName').textContent = x.doc ? rcDocT(x) : x.name;
+        document.getElementById('rcvSub').textContent = x.cat + ' · ' + rcDateW(x.date) + (x.doc ? ' · ' + (x.doc.t === 'credit' ? '−' : '') + baht(x.raw) + ' บาท' : x.amt != null ? ' · ' + baht(x.amt) + ' บาท' : '');
+        document.getElementById('rcvPos').textContent = (RC.shown.some(y => y.doc) ? 'ใบที่ ' : 'ไฟล์ ') + (RC.cur + 1) + ' จาก ' + RC.shown.length;
         document.getElementById('rcvPrev').disabled = RC.cur <= 0;
         document.getElementById('rcvNext').disabled = RC.cur >= RC.shown.length - 1;
         const body = document.getElementById('rcvBody');
         body.scrollTop = 0; body.scrollLeft = 0;
         const my = ++RC.fileReq;
-        const th = rcThumb(x);
+        const th = x.doc && x.doc.p !== 1 ? '' : rcThumb(x);
         body.innerHTML = '<div class="rcv-in">' + (th ? '<img src="' + th + '" alt="" style="filter:blur(1px);opacity:.6">' : '') + '<div class="rcv-msg"><span class="spinner-border spinner-border-sm me-2"></span>กำลังเปิดไฟล์…</div></div>';
         const got = RC.files[x.k];
         if (got) return rcRender(got, x, my);
@@ -1026,12 +1047,14 @@
       function rcRender(f, x, my) {
         const body = document.getElementById('rcvBody');
         const mime = /^(image\/[a-z0-9.+-]+|application\/pdf)$/i.test(f.mime) ? f.mime : 'image/jpeg';
-        const note = x.note ? '<div class="rcv-note">' + esc(x.note) + '</div>' : '';
+        const only = x.doc && x.doc.p ? x.doc.p : 0;   // [v4.49] เปิดเฉพาะหน้าของใบนี้
+        const nt = x.doc ? x.name + (only ? ' · หน้า ' + only : '') + (f.kind !== 'pdf' && only > 1 ? ' · ไฟล์ใหญ่เกิน แสดงได้เฉพาะหน้าแรก' : '') : x.note;
+        const note = nt ? '<div class="rcv-note">' + esc(nt) + '</div>' : '';
         if (f.kind !== 'pdf') {
           body.innerHTML = '<div class="rcv-in" style="width:' + (RC.zoom * 100) + '%">' + note + '<img alt="' + esc(x.name) + '" src="data:' + mime + ';base64,' + f.data + '"></div>';
           return;
         }
-        body.innerHTML = '<div class="rcv-in" style="width:' + (RC.zoom * 100) + '%">' + (f.prev ? '<img alt="" src="data:image/jpeg;base64,' + f.prev + '">' : '') + '<div class="rcv-msg"><span class="spinner-border spinner-border-sm me-2"></span>กำลังแสดง PDF…</div></div>';
+        body.innerHTML = '<div class="rcv-in" style="width:' + (RC.zoom * 100) + '%">' + (f.prev && only < 2 ? '<img alt="" src="data:image/jpeg;base64,' + f.prev + '">' : '') + '<div class="rcv-msg"><span class="spinner-border spinner-border-sm me-2"></span>กำลังแสดง PDF…</div></div>';
         rcPdfLib().then(lib => {
           const raw = atob(f.data), bytes = new Uint8Array(raw.length);
           for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -1039,16 +1062,17 @@
         }).then(async doc => {
           if (my !== RC.fileReq) return;
           const inn = document.createElement('div'); inn.className = 'rcv-in'; inn.style.width = (RC.zoom * 100) + '%';
-          inn.innerHTML = note + (doc.numPages > 1 ? '<div class="rcv-note">' + doc.numPages + ' หน้า · เลื่อนลงเพื่อดูหน้าถัดไป</div>' : '');
+          inn.innerHTML = note + (doc.numPages > 1 && !only ? '<div class="rcv-note">' + doc.numPages + ' หน้า · เลื่อนลงเพื่อดูหน้าถัดไป</div>' : '');
           const w = Math.min(2400, Math.max(900, body.clientWidth * (window.devicePixelRatio || 1) * 2));
-          for (let p = 1; p <= doc.numPages; p++) {
+          const p0 = only && only <= doc.numPages ? only : 1, p9 = only && only <= doc.numPages ? only : doc.numPages;
+          for (let p = p0; p <= p9; p++) {
             const page = await doc.getPage(p);
             const vp0 = page.getViewport({ scale: 1 }), vp = page.getViewport({ scale: w / vp0.width });
             const cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height;
             await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
             if (my !== RC.fileReq) return;
             inn.appendChild(cv);
-            if (p === 1) { body.innerHTML = ''; body.appendChild(inn); }
+            if (p === p0) { body.innerHTML = ''; body.appendChild(inn); }
           }
         }).catch(() => {
           if (my !== RC.fileReq) return;
