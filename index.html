@@ -381,7 +381,7 @@
       const SRC_COLORS = ['#0f9d8a', '#e8833a', '#2f80ed', '#d6457a', '#7cb342', '#b7791f', '#5c6bc0', '#00838f'];
 
       function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
-      const baht = n => Number(n || 0).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+      const baht = n => { const r = Math.round((+n || 0) * 100) / 100; return r.toLocaleString('th-TH', { minimumFractionDigits: r % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
       const kb = n => n >= 1000 ? (Math.round(n / 100) / 10).toLocaleString('th-TH') + 'k' : String(Math.round(n));
       const ym = () => S.y + '-' + pad(S.m);
       const monthName = (y, m) => TH_MONTHS[m - 1] + ' ' + (y + 543);
@@ -882,8 +882,9 @@
             box.innerHTML = '<div class="rc-empty"><div style="font-size:2rem">📦</div>ยังไม่มีใบรับของ<div class="small mt-1">ระบบอ่านจากโฟลเดอร์ "รายการรับน้ำยา" ทุก 30 นาที</div></div>';
             return;
           }
-          RC.shown = all.filter((x, i) => i < RC_LATEST || rcIsNew(x));   // [v4.47] ไฟล์ใหม่ที่ยังไม่เปิดดู แสดงครบทุกไฟล์
-          const nU = RC.shown.filter(rcIsNew).length;
+          // [v4.48] หน้าแรกแสดง 5 ไฟล์ที่เข้ามาล่าสุดเท่านั้น (ไฟล์ใหม่เข้ามาแทนอันเก่า) ที่เหลือดูในโฟลเดอร์
+          RC.shown = all.slice().sort((a, b) => a.created < b.created ? 1 : a.created > b.created ? -1 : 0).slice(0, RC_LATEST);
+          const nU = all.filter(rcIsNew).length;
           html = '<div class="rc-sec"><span>🆕 ล่าสุด' + (nU ? ' · <span style="color:#dc2626">ใหม่ ' + nU + ' ไฟล์</span>' : '') + '</span><span>' +
             (nU ? '<button class="rc-readall" onclick="rcReadAll()">อ่านทั้งหมด</button> · ' : '') + (d.updatedAt ? 'อัปเดต ' + esc(d.updatedAt) : '') + '</span></div>' +
             RC.shown.map((x, i) => rcItem(x, i, esc(x.cat) + ' · ' + esc(rcDate(x.date)))).join('');
