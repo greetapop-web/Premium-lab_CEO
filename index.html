@@ -803,7 +803,6 @@
         document.getElementById('tInc').classList.toggle('on', t === 'inc');
         document.getElementById('tRc').classList.toggle('on', t === 'rc');
         document.querySelector('.main-card .card-body').classList.toggle('rcmode', t === 'rc');
-        try { localStorage.setItem('pexec_tab', t); } catch (e) {}
         if (t === 'rc') { rcBusy(''); loadRc(false); }
         else {
           document.getElementById('rcView').hidden = true; rcBusy('');
@@ -1072,7 +1071,17 @@
           .getReceipts('unread', false, getPin());
       }
       setInterval(() => { if (!document.hidden) rcCheck(true); }, 10 * 60 * 1000);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) rcCheck(false); });
+      // [v4.52] แอปบนมือถือมักค้างหน้าเดิมไว้: พับไว้เกิน 30 นาทีแล้วเปิดใหม่ = เริ่มที่หน้ารายรับ
+      let hidAt = 0;
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { hidAt = Date.now(); return; }
+        if (hidAt && Date.now() - hidAt > 30 * 60000 && S.tab === 'rc' && document.getElementById('pinBox').hidden) {
+          if (!document.getElementById('rcv').hidden) rcClose();
+          RC.folder = null; setTab('inc'); window.scrollTo(0, 0);
+        }
+        hidAt = 0;
+        rcCheck(false);
+      });
 
       /* ----- ดูไฟล์เต็มจอในหน้าเดิม ----- */
       function rcOpen(i) {
@@ -1189,7 +1198,7 @@
       })();
 
       // เปิดแอปครั้งถัดไป อยู่แท็บเดิม
-      try { if (localStorage.getItem('pexec_tab') === 'rc') { S.tab = 'rc'; document.getElementById('tInc').classList.remove('on'); document.getElementById('tRc').classList.add('on'); document.querySelector('.main-card .card-body').classList.add('rcmode'); } } catch (e) {}
+      try { localStorage.removeItem('pexec_tab'); } catch (e) {}   // [v4.52] เปิดมาเจอหน้ารายรับเสมอ (เดิมจำแท็บล่าสุดไว้)
 
       // ===== PIN (จำไว้ในเครื่องนี้ ไม่ต้องกรอกซ้ำ) =====
       function getPin() { if (S.pin) return S.pin; try { return localStorage.getItem('pexec_pin') || ''; } catch (e) { return ''; } }
