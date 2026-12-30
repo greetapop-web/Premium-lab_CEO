@@ -93,6 +93,27 @@
       .legend { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.76rem; color:var(--ink2); margin:8px 0 4px; }
       .legend span { display:inline-flex; align-items:center; gap:5px; }
       .legend i { width:10px; height:10px; border-radius:3px; display:inline-block; }
+      /* [v4.55] สรุปคลินิกหมอแบบดูง่าย บนมือถือ/แท็บเล็ต (คอมใช้ปุ่ม Excel) */
+      .cq-btn { display:flex; width:100%; align-items:center; justify-content:center; gap:8px; margin-top:8px; min-height:44px; border:1px solid #0b7a6b; background:#0b7a6b; color:#fff; border-radius:12px; font:inherit; font-size:.95rem; font-weight:600; }
+      .cq-btn:disabled { background:#e5e7eb; border-color:#d1d5db; color:#6b7280; }
+      @media (min-width:992px) and (hover:hover) and (pointer:fine) { .cq-btn { display:none; } }
+      .cq { position:fixed; inset:0; z-index:1900; background:#f4f2fa; display:flex; flex-direction:column; color:var(--ink); }
+      .cq[hidden] { display:none; }
+      .cq-top { display:flex; align-items:center; gap:10px; padding:10px 14px; padding-top:max(10px, env(safe-area-inset-top)); background:var(--brand-d); color:#fff; }
+      .cq-top div { flex:1; min-width:0; } .cq-top b { display:block; font-size:1.08rem; font-weight:600; } .cq-top span { font-size:.8rem; }
+      .cq-top button { width:44px; height:44px; border:0; border-radius:12px; background:rgba(255,255,255,.18); color:#fff; font-size:1.15rem; }
+      .cq-body { flex:1; overflow:auto; -webkit-overflow-scrolling:touch; padding:14px; padding-bottom:max(24px, env(safe-area-inset-bottom)); }
+      .cq-w { max-width:680px; margin:0 auto; }
+      .cq-s { background:#fff; border-radius:16px; padding:14px 16px; } .cq-s span { color:var(--ink2); font-size:.92rem; } .cq-s b { display:block; font-size:1.9rem; line-height:1.25; color:var(--brand-d); } .cq-s b small { font-size:1rem; font-weight:500; }
+      .cq-hint { margin:12px 4px 8px; font-size:.86rem; color:var(--ink2); }
+      .cq-c { background:#fff; border-radius:16px; margin-bottom:10px; overflow:hidden; }
+      .cq-h { display:flex; width:100%; align-items:center; gap:10px; padding:14px; min-height:64px; border:0; background:none; font:inherit; color:inherit; text-align:left; }
+      .cq-h .sw { width:12px; height:12px; border-radius:4px; flex:none; } .cq-n { flex:1; min-width:0; } .cq-n b { display:block; font-size:1.05rem; font-weight:600; } .cq-n small { color:var(--ink2); font-size:.84rem; }
+      .cq-a { font-size:1.15rem; font-weight:700; white-space:nowrap; } .cq-a small { font-size:.8rem; font-weight:400; } .cq-v { color:var(--muted); transition:transform .15s; } .cq-c.on .cq-v { transform:rotate(180deg); }
+      .cq-l { display:none; border-top:1px solid var(--line); padding:0 14px 12px; } .cq-c.on .cq-l { display:block; }
+      .cq-r { display:grid; grid-template-columns:1fr auto; gap:1px 10px; padding:10px 0; border-bottom:1px solid var(--line); } .cq-r b { font-weight:600; font-size:1rem; grid-column:1; } .cq-d { grid-column:1 / -1; font-size:.8rem; color:var(--muted); }
+      .cq-p { font-weight:600; } .cq-t { grid-column:1 / -1; font-size:.9rem; color:var(--ink2); overflow-wrap:anywhere; }
+      .cq-f { padding-top:8px; } .cq-f div { display:flex; justify-content:space-between; padding:3px 0; } .cq-f .dc { color:var(--bad); } .cq-f .nt { font-weight:700; color:var(--brand-d); font-size:1.05rem; }
       /* [v4.11] รายรับแยกตามแหล่ง */
       .srcbox { border:1px solid var(--line); border-radius:14px; padding:14px 16px 8px; margin-bottom:18px; }
       .src-h { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:2px 8px; margin-bottom:10px; }
@@ -363,6 +384,11 @@
               <div class="rcv-pos" id="rcvPos"></div>
               <button id="rcvNext" onclick="rcStep(1)" aria-label="ไฟล์ถัดไป"><i class="fa-solid fa-chevron-right"></i></button>
             </div>
+          </div>
+
+          <div class="cq" id="cq" hidden role="dialog" aria-modal="true" aria-label="สรุปคลินิกหมอ">
+            <div class="cq-top"><div><b>สรุปคลินิกหมอ</b><span id="cqSub"></span></div><button type="button" onclick="cqClose()" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
+            <div class="cq-body" id="cqBody"></div>
           </div>
 
           <div class="grid2" id="body" hidden>
@@ -642,7 +668,8 @@
             : '<div class="src-row off ' + cls + '">' + inner + '</div>';
         };
         let h = '<div class="src-h"><span class="t"><i class="fa-solid fa-layer-group me-1" style="color:var(--brand)"></i>รายรับแยกตามแหล่ง</span><span class="hint" style="margin-left:auto">แตะแต่ละแหล่งเพื่อดูเฉพาะแหล่งนั้น</span>' +
-          '<button type="button" class="xl-btn" id="xlBtn" onclick="xlDownload()"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลด Excel คลินิกหมอ</button></div>' +
+          '<button type="button" class="xl-btn" id="xlBtn" onclick="xlDownload()"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลด Excel คลินิกหมอ</button>' +
+          '<button type="button" class="cq-btn" onclick="cqOpen()"' + (clinFound.length ? '' : ' disabled') + '><i class="fa-solid fa-user-doctor"></i> ดูสรุปคลินิกหมอแบบง่าย</button></div>' +
           '<div class="share" aria-hidden="true">' + share + '</div>' +
           '<button class="src-row total' + (S.src === 'all' ? ' active' : '') + '" onclick="setSrc(\'all\')"><i class="sw" style="background:linear-gradient(135deg,#6f42c1,#0f9d8a)"></i>' +
           '<div class="nm">รวมทุกแหล่ง<div class="sub">' + d.total.people + ' ราย · ' + d.sources.filter(s => s.found).length + ' แหล่ง' +
@@ -655,7 +682,7 @@
         h += clin.length ? clin.map(s => row(s, 'child')).join('') : '<div class="src-row off child"><i class="sw" style="background:#d5d9de"></i><div class="nm"><div class="sub">ยังไม่พบใบเสร็จคลินิกหมอของเดือนนี้</div></div><div class="amt">–</div></div>';
         box.innerHTML = h;
         box.hidden = false;
-        xlState();
+        xlState(); cqRender();
         document.getElementById('filterNote').innerHTML = S.src === 'all' ? '' :
           '<div class="filter-note"><i class="fa-solid fa-filter"></i>กำลังดูเฉพาะ: <b>' + esc(selLabel()) + '</b><button onclick="setSrc(\'all\')">ดูทุกแหล่ง</button></div>';
       }
@@ -677,6 +704,43 @@
         b.disabled = wait || !xlClinics().some(s => s.found);
         b.title = wait ? 'รออัปเดตข้อมูลให้เสร็จก่อน' : b.disabled ? 'เดือนนี้ยังไม่มีใบเสร็จคลินิกหมอ' : '1 คลินิก 1 ชีต รวมเป็นไฟล์เดียว';
       }
+      /* ===== [v4.55] สรุปคลินิกหมอแบบดูง่าย (มือถือ/แท็บเล็ต): แตะชื่อคลินิกเพื่อกางรายการ ข้อมูลชุดเดียวกับไฟล์ Excel ===== */
+      const CQ = { open: {} };
+      const cqOn = () => !document.getElementById('cq').hidden;
+      function cqOpen() {
+        const have = xlClinics().filter(s => s.found);
+        CQ.open = {}; if (have.length === 1) CQ.open[have[0].id] = 1;   // มีคลินิกเดียว กางให้เลย
+        document.getElementById('cq').hidden = false; document.body.style.overflow = 'hidden';
+        cqRender(); document.getElementById('cqBody').scrollTop = 0; navPush();
+      }
+      function cqClose() {
+        if (!cqOn()) return;
+        document.getElementById('cq').hidden = true; document.body.style.overflow = ''; navReplace();
+      }
+      function cqTap(b) { const id = b.dataset.id; if (CQ.open[id]) delete CQ.open[id]; else CQ.open[id] = 1; b.parentNode.classList.toggle('on', !!CQ.open[id]); b.setAttribute('aria-expanded', !!CQ.open[id]); }
+      function cqRender() {
+        const d = S.data; if (!d || !cqOn()) return;
+        const all = xlClinics(), have = all.filter(s => s.found).sort((a, b) => b.total.amount - a.total.amount), r2 = n => Math.round(n * 100) / 100, ids = {};
+        all.forEach(s => { ids[s.id] = 1; });
+        const none = all.filter(s => !s.found).concat(((d.prev && d.prev.sources) || []).filter(p => /^c:/.test(p.id) && p.found && !ids[p.id]));
+        document.getElementById('cqSub').textContent = monthName(S.y, S.m) + ' · ข้อมูลเมื่อ ' + (d.loadedAt || '-');
+        let net = 0, ppl = 0;
+        const cards = have.map(s => {
+          const rows = d.rows.filter(r => r.src === s.id).map((r, i) => [r, i]).sort((a, b) => { const x = a[0].date || '9', y = b[0].date || '9'; return x < y ? -1 : x > y ? 1 : a[1] - b[1]; }).map(x => x[0]);
+          const gross = r2(rows.reduce((t, r) => t + (r.full != null ? r.full : r.price), 0)), pay = r2(s.total.amount), disc = r2(gross - pay), on = !!CQ.open[s.id];
+          net += pay; ppl += s.total.people;
+          return '<section class="cq-c' + (on ? ' on' : '') + '"><button type="button" class="cq-h" data-id="' + esc(s.id) + '" aria-expanded="' + on + '" onclick="cqTap(this)">' +
+            '<i class="sw" style="background:' + (s.color || '#0f9d8a') + '"></i><span class="cq-n"><b>' + esc(s.name) + '</b><small>' + s.total.people + ' ราย' + (disc > 0.5 ? ' · ลดแล้ว' + (s.discountPct ? ' ' + s.discountPct + '%' : '') : '') + '</small></span>' +
+            '<span class="cq-a">' + baht(pay) + '<small> บาท</small></span><i class="fa-solid fa-chevron-down cq-v"></i></button><div class="cq-l">' +
+            rows.map(r => '<div class="cq-r"><span class="cq-d">' + (r.date ? esc(dayShort(r.date)) : 'ไม่ระบุวัน') + '</span><b>' + esc(r.name) + '</b><span class="cq-p">' + baht(r.full != null ? r.full : r.price) + '</span><span class="cq-t">' + esc(r.tests) + '</span></div>').join('') +
+            '<div class="cq-f">' + (disc > 0.5 ? '<div><span>ยอดรวม</span><span>' + baht(gross) + '</span></div><div class="dc"><span>ส่วนลด' + (s.discountPct ? ' ' + s.discountPct + '%' : '') + '</span><span>-' + baht(disc) + '</span></div>' : '') +
+            '<div class="nt"><span>รวมเป็นเงินทั้งหมด</span><span>' + baht(pay) + ' บาท</span></div></div></div></section>';
+        }).join('');
+        document.getElementById('cqBody').innerHTML = '<div class="cq-w"><div class="cq-s"><span>รวมคลินิกหมอ ' + have.length + ' แห่ง · ' + ppl + ' ราย</span><b>' + baht(r2(net)) + ' <small>บาท</small></b></div>' +
+          (cards ? '<p class="cq-hint">แตะชื่อคลินิกเพื่อดูรายการ</p>' + cards : '<p class="cq-hint">เดือนนี้ยังไม่มีใบเสร็จคลินิกหมอ</p>') +
+          (none.length ? '<p class="cq-hint">ยังไม่มีใบเสร็จเดือนนี้: ' + none.map(s => esc(s.name)).join(', ') + '</p>' : '') + '</div>';
+      }
+
       async function xlDownload() {
         const b = document.getElementById('xlBtn'), t = b.innerHTML; b.dataset.on = 1; b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังสร้างไฟล์…';
         const d = S.data, label = monthName(S.y, S.m);
@@ -947,7 +1011,7 @@
       const navGs = () => window.google && google.script && google.script.history && google.script.history.push ? google.script.history : null;
       function navView() {
         const open = !document.getElementById('rcv').hidden, x = open ? RC.shown[RC.cur] : null;
-        return { t: S.tab, f: RC.folder, v: x ? x.k + '#' + (x.dn || 0) : '' };
+        return { t: S.tab, f: RC.folder, v: x ? x.k + '#' + (x.dn || 0) : '', c: cqOn() ? 1 : 0 };
       }
       function navSend(kind) {
         if (NAV.quiet) return;
@@ -966,13 +1030,14 @@
         const back = st.s < NAV.cur, now = navView();
         NAV.cur = st.s;
         if (!document.getElementById('pinBox').hidden) return;
-        if (!RC.q && now.t === st.t && now.f === st.f && now.v === st.v) {
+        if (!RC.q && now.t === st.t && now.f === st.f && now.v === st.v && now.c === (st.c || 0)) {
           if (back) window.history.back();   // ปิดไฟล์/โฟลเดอร์ด้วยปุ่มในหน้าไปแล้ว: ข้ามขั้นที่ซ้ำ ไม่ต้องกดสองครั้ง
           return;
         }
         NAV.quiet = true;
         try {
           if (!document.getElementById('rcv').hidden) rcClose();
+          if (cqOn() && !st.c) cqClose(); else if (st.c && !cqOn() && S.data) cqOpen();
           if (S.tab !== st.t) setTab(st.t);
           if (st.t === 'rc' && RC.data) {
             if (RC.folder !== st.f || RC.q) rcFolder(st.f);
@@ -1264,6 +1329,7 @@
       }
       // ปิดด้วย Esc · ลูกศรซ้าย/ขวา · ปัดซ้าย/ขวา (ตอนไม่ได้ซูม) · แตะสองครั้งเพื่อซูม
       document.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && cqOn()) { cqClose(); return; }
         if (document.getElementById('rcv').hidden) return;
         if (e.key === 'Escape') rcClose(); else if (e.key === 'ArrowLeft') rcStep(-1); else if (e.key === 'ArrowRight') rcStep(1);
       });
@@ -1303,7 +1369,7 @@
         RC.unread = {}; RC.top = []; rcBadge();   // [v4.47]
         showSpinner(); document.getElementById('err').innerHTML = '';
         document.getElementById('loading').hidden = true;
-        document.getElementById('pinBox').hidden = false;
+        cqClose(); document.getElementById('pinBox').hidden = false;
         document.getElementById('pinMsg').textContent = msg || '';
         document.getElementById('pinInput').focus();
       }
