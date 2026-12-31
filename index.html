@@ -671,7 +671,7 @@
             : '<div class="src-row off ' + cls + '">' + inner + '</div>';
         };
         let h = '<div class="src-h"><span class="t"><i class="fa-solid fa-layer-group me-1" style="color:var(--brand)"></i>รายรับแยกตามแหล่ง</span><span class="hint" style="margin-left:auto">แตะแต่ละแหล่งเพื่อดูเฉพาะแหล่งนั้น</span>' +
-          '<button type="button" class="xl-btn" id="xlBtn" onclick="xlDownload()"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลด Excel คลินิกหมอ</button>' +
+          '<button type="button" class="xl-btn" id="xlBtn" onclick="xlDownload()"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลด Excel รายรับ</button>' +
           '<button type="button" class="cq-btn" onclick="cqOpen()"><i class="fa-solid fa-list-ul"></i> ดูสรุปรายรับแบบง่าย</button></div>' +
           '<div class="share" aria-hidden="true">' + share + '</div>' +
           '<button class="src-row total' + (S.src === 'all' ? ' active' : '') + '" onclick="setSrc(\'all\')"><i class="sw" style="background:linear-gradient(135deg,#6f42c1,#0f9d8a)"></i>' +
@@ -690,7 +690,7 @@
           '<div class="filter-note"><i class="fa-solid fa-filter"></i>กำลังดูเฉพาะ: <b>' + esc(selLabel()) + '</b><button onclick="setSrc(\'all\')">ดูทุกแหล่ง</button></div>';
       }
 
-      /* ===== [v4.54] ดาวน์โหลด Excel คลินิกหมอ (เฉพาะคอม): 1 คลินิก = 1 ชีต + ชีตสรุปหน้าแรก =====
+      /* ===== [v4.57] ดาวน์โหลด Excel รายรับ (เฉพาะคอม): ชีตสรุป + Walk-in + คลินิกละ 1 ชีต =====
        * สร้างไฟล์ในเครื่องที่เปิดเว็บจากข้อมูลที่แสดงอยู่ ชื่อคนไข้ย่อนามสกุลเหมือนบนหน้าเว็บ */
       const XL_SRC = ['https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js', 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'];
       let XL_LIB = null;
@@ -700,12 +700,12 @@
           .catch(() => { XL_LIB = null; throw new Error('โหลดตัวสร้างไฟล์ Excel ไม่ได้ เช็กอินเทอร์เน็ตแล้วลองใหม่'); }));
       }
       const xlClinics = () => S.data ? (S.data.sources || []).filter(s => s.kind === 'clinic') : [];
-      /** ปุ่มใช้ได้เมื่อมีใบเสร็จคลินิก และข้อมูลอัปเดตเสร็จแล้ว (กันได้ยอดเก่า) */
+      /** ปุ่มใช้ได้เมื่อมีข้อมูลรายรับ และข้อมูลอัปเดตเสร็จแล้ว (กันได้ยอดเก่า) */
       function xlState() {
         const b = document.getElementById('xlBtn'); if (!b || b.dataset.on) return;
         const wait = !document.getElementById('busy').hidden && S.tab !== 'rc';
-        b.disabled = wait || !xlClinics().some(s => s.found);
-        b.title = wait ? 'รออัปเดตข้อมูลให้เสร็จก่อน' : b.disabled ? 'เดือนนี้ยังไม่มีใบเสร็จคลินิกหมอ' : '1 คลินิก 1 ชีต รวมเป็นไฟล์เดียว';
+        b.disabled = wait || !(S.data && (S.data.sources || []).some(s => s.found));
+        b.title = wait ? 'รออัปเดตข้อมูลให้เสร็จก่อน' : b.disabled ? 'เดือนนี้ยังไม่มีข้อมูลรายรับ' : 'Walk-in และคลินิกหมอ แยกชีต รวมเป็นไฟล์เดียว';
       }
       /* ===== [v4.56] สรุปรายรับแบบดูง่าย (มือถือ/แท็บเล็ต): Walk-in (แยกตามวัน) + คลินิกหมอ แตะเพื่อกางรายการ ข้อมูลชุดเดียวกับไฟล์ Excel ===== */
       const CQ = { open: {} };
@@ -762,7 +762,7 @@
         const d = S.data, label = monthName(S.y, S.m);
         try {
           const X = await xlLib(), blob = new Blob([await xlBuild(X, d, label)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'สรุปคลินิกหมอ_' + label.replace(/\s+/g, '_') + '.xlsx';
+          const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'สรุปรายรับ_' + label.replace(/\s+/g, '_') + '.xlsx';
           document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
         } catch (e) { alert('สร้างไฟล์ไม่สำเร็จ: ' + ((e && e.message) || e)); }
         delete b.dataset.on; b.innerHTML = t; xlState();
@@ -783,37 +783,50 @@
         const put = (w, r, vals, o) => { o = o || {}; vals.forEach((v, i) => { const c = w.getCell(r, i + 1); c.value = v; c.font = { name: F, size: 10, bold: !!o.bold, color: { argb: o.color || 'FF1F2937' } }; c.border = box;
           c.alignment = { vertical: 'middle', wrapText: true, horizontal: (o.al || [])[i] || 'left' }; if (o.fill) c.fill = fill(o.fill); if ((o.fmt || [])[i]) c.numFmt = o.fmt[i]; }); };
         const head = (w, n, lines) => lines.forEach((t, i) => { w.mergeCells(i + 1, 1, i + 1, n); const c = w.getCell(i + 1, 1); c.value = t; c.font = { name: F, size: i ? 10 : 14, bold: !i, color: { argb: i ? 'FF526077' : 'FF4C2A92' } }; w.getRow(i + 1).height = i ? 17 : 24; c.alignment = { vertical: 'middle' }; });
-        const all = xlClinics(), have = all.filter(s => s.found), ids = {}; all.forEach(s => { ids[s.id] = 1; });
+        const isW = s => s.kind === 'walkin', srcs = d.sources || [], all = srcs.filter(isW).concat(srcs.filter(s => !isW(s))), have = all.filter(s => s.found), ids = {}; all.forEach(s => { ids[s.id] = 1; });
         const ghost = ((d.prev && d.prev.sources) || []).filter(p => /^c:/.test(p.id) && p.found && !ids[p.id]);
         used['สรุป'] = 1;
         const info = have.map(s => ({ s: s, sheet: sheetName(s.name), rows: d.rows.filter(r => r.src === s.id).map((r, i) => [r, i]).sort((a, b) => (a[0].date || '9') < (b[0].date || '9') ? -1 : (a[0].date || '9') > (b[0].date || '9') ? 1 : a[1] - b[1]).map(x => x[0]) }));
 
-        const sum = make('สรุป', [6, 30, 12, 16, 16, 18, 26]); sum.views = [{ state: 'frozen', ySplit: 4 }];
+        const sum = make('สรุป', [6, 30, 12, 16, 16, 18, 36]); sum.views = [{ state: 'frozen', ySplit: 4 }];
         info.forEach(k => {
-          const s = k.s, w = make(k.sheet, [6, 13, 26, 46, 14]); w.views = [{ state: 'frozen', ySplit: 4 }];
-          head(w, 5, [s.name, 'ใบแจ้งหนี้ประจำเดือน ' + label + ' · ข้อมูลเมื่อ ' + d.loadedAt]);
-          put(w, 4, ['No.', 'วันที่', 'ชื่อ', 'รายการตรวจ', 'ราคา'], { bold: true, fill: 'FF6F42C1', color: 'FFFFFFFF', al: ['center', 'center', 'center', 'center', 'center'] });
+          const s = k.s, W = isW(s), nc = W ? 6 : 5, PAY = { cash: 'เงินสด', transfer: 'เงินโอน', other: 'อื่น ๆ', none: 'ไม่ระบุ' };
+          const w = make(k.sheet, W ? [6, 13, 26, 42, 14, 12] : [6, 13, 26, 46, 14]); w.views = [{ state: 'frozen', ySplit: 4 }];
+          head(w, nc, [s.name, (W ? 'รายรับประจำเดือน ' : 'ใบแจ้งหนี้ประจำเดือน ') + label + ' · ข้อมูลเมื่อ ' + d.loadedAt]);
+          put(w, 4, ['No.', 'วันที่', 'ชื่อ', 'รายการตรวจ', 'ราคา'].concat(W ? ['รับเงิน'] : []), { bold: true, fill: 'FF6F42C1', color: 'FFFFFFFF', al: Array(6).fill('center') });
           let r = 5, gross = 0;
           k.rows.forEach((x, i) => {
             const p = x.full != null ? x.full : x.price, day = String(x.date || '').match(/^(\d{4})-(\d\d)-(\d\d)$/); gross += p;
-            put(w, r++, [i + 1, day ? new Date(Date.UTC(+day[1], day[2] - 1, +day[3])) : 'ไม่ระบุ', String(x.name || ''), String(x.tests || ''), p], { al: ['center', 'center', 'left', 'left', 'right'], fmt: [, 'dd/mm/yyyy', , , M] });
+            put(w, r++, [i + 1, day ? new Date(Date.UTC(+day[1], day[2] - 1, +day[3])) : 'ไม่ระบุ', String(x.name || ''), String(x.tests || ''), p].concat(W ? [PAY[x.pay || 'none'] || PAY.other] : []), { al: ['center', 'center', 'left', 'left', 'right', 'center'], fmt: [, 'dd/mm/yyyy', , , M] });
           });
           gross = r2(gross); const net = r2(s.total.amount), disc = r2(gross - net), end = r - 1;
-          const foot = (t, v, o) => { put(w, r, [t, '', '', '', v], Object.assign({ bold: true, al: ['right', , , , 'right'], fmt: [, , , , M] }, o)); w.mergeCells(r, 1, r, 4); return r++; };
+          const foot = (t, v, o) => { put(w, r, [t, '', '', '', v].concat(W ? [''] : []), Object.assign({ bold: true, al: ['right', , , , 'right'], fmt: [, , , , M] }, o)); w.mergeCells(r, 1, r, 4); return r++; };
           const g = foot('ยอดรวม', { formula: end >= 5 ? 'SUM(E5:E' + end + ')' : '0', result: gross }, { fill: 'FFF3EEFB' });
           let dr = 0; if (disc > 0.5) dr = foot('ส่วนลด' + (s.discountPct ? ' ' + s.discountPct + '%' : ''), disc, {});
           k.net = foot('รวมเป็นเงินทั้งหมด (บาท)', { formula: 'E' + g + (dr ? '-E' + dr : ''), result: dr ? net : gross }, { fill: 'FFE4D8F7' });
+          k.memo = '';
+          if (W && s.total.pay) {   // แยกเงินสด/เงินโอน (ถ้ามีส่วนลดท้ายตาราง ใช้ยอดหลังหักจากระบบ)
+            const by = {}; k.rows.forEach(x => { const t = PAY[x.pay || 'none'] || PAY.other; by[t] = (by[t] || 0) + (x.full != null ? x.full : x.price); });
+            ['cash', 'transfer', 'other', 'none'].forEach(c => {
+              const v = r2(dr ? s.total.pay[c] || 0 : by[PAY[c]] || 0); if (!v && c !== 'cash' && c !== 'transfer') return;
+              foot(PAY[c], dr ? v : { formula: 'SUMIF(F5:F' + end + ',"' + PAY[c] + '",E5:E' + end + ')', result: v }, { bold: false });
+              k.memo += (k.memo ? ' · ' : '') + PAY[c] + ' ' + baht(v);
+            });
+          }
           k.g = g; k.dr = dr; k.gross = gross; k.disc = dr ? disc : 0; k.val = dr ? net : gross;
         });
-        head(sum, 7, ['สรุปรายรับคลินิกหมอ', 'ประจำเดือน ' + label + ' · Premium Lab · ข้อมูลเมื่อ ' + d.loadedAt]);
-        put(sum, 4, ['No.', 'คลินิก', 'จำนวนราย', 'ก่อนลด', 'ส่วนลด', 'สุทธิ (บาท)', 'หมายเหตุ'], { bold: true, fill: 'FF6F42C1', color: 'FFFFFFFF', al: Array(7).fill('center') });
+        head(sum, 7, ['สรุปรายรับ', 'ประจำเดือน ' + label + ' · Premium Lab · ข้อมูลเมื่อ ' + d.loadedAt]);
+        put(sum, 4, ['No.', 'แหล่งรายรับ', 'จำนวนราย', 'ก่อนลด', 'ส่วนลด', 'สุทธิ (บาท)', 'หมายเหตุ'], { bold: true, fill: 'FF6F42C1', color: 'FFFFFFFF', al: Array(7).fill('center') });
         const al = ['center', 'left', 'center', 'right', 'right', 'right', 'left'], fmt = [, , '#,##0', M, M, M]; let r = 5;
         info.forEach((k, i) => { const q = "'" + k.sheet.replace(/'/g, "''") + "'!E";
-          put(sum, r, [i + 1, '', k.s.total.people, { formula: q + k.g, result: k.gross }, k.dr ? { formula: q + k.dr, result: k.disc } : 0, { formula: q + k.net, result: k.val }, ''], { al: al, fmt: fmt });
+          put(sum, r, [i + 1, '', k.s.total.people, { formula: q + k.g, result: k.gross }, k.dr ? { formula: q + k.dr, result: k.disc } : 0, { formula: q + k.net, result: k.val }, k.memo], { al: al, fmt: fmt });
           const c = sum.getCell(r++, 2); c.value = { text: k.s.name, hyperlink: "#'" + k.sheet.replace(/'/g, "''") + "'!A1" }; c.font = { name: F, size: 10, underline: true, color: { argb: 'FF4C2A92' } }; });
-        const last = r - 1, tot = f => r2(info.reduce((a, k) => a + f(k), 0)), S1 = (c, v) => ({ formula: 'SUM(' + c + '5:' + c + last + ')', result: v });
-        put(sum, r++, ['', 'รวมทุกคลินิก', S1('C', tot(k => k.s.total.people)), S1('D', tot(k => k.gross)), S1('E', tot(k => k.disc)), S1('F', tot(k => k.val)), ''], { bold: true, fill: 'FFE4D8F7', al: al, fmt: fmt });
-        all.filter(s => !s.found).map(s => [s.name, s.note || 'ยังไม่มีใบเสร็จเดือนนี้']).concat(ghost.map(p => [p.name, 'ยังไม่พบใบเสร็จเดือนนี้']))
+        const last = r - 1, nW = info.filter(k => isW(k.s)).length;
+        const total = (t, from, list, o) => { const cell = (c, f) => ({ formula: 'SUM(' + c + from + ':' + c + last + ')', result: r2(list.reduce((a, k) => a + f(k), 0)) });
+          put(sum, r++, ['', t, cell('C', k => k.s.total.people), cell('D', k => k.gross), cell('E', k => k.disc), cell('F', k => k.val), ''], Object.assign({ bold: true, al: al, fmt: fmt }, o)); };
+        if (nW && info.length > nW + 1) total('รวมเฉพาะคลินิกหมอ', 5 + nW, info.slice(nW), { fill: 'FFF3EEFB' });
+        total(nW ? 'รวมรายรับทั้งหมด' : 'รวมทุกคลินิก', 5, info, { fill: 'FFE4D8F7' });
+        all.filter(s => !s.found).map(s => [s.name, s.note || 'ยังไม่มีข้อมูลเดือนนี้']).concat(ghost.map(p => [p.name, 'ยังไม่พบใบเสร็จเดือนนี้']))
           .forEach(x => put(sum, r++, ['–', x[0], '', '', '', '', x[1]], { al: al, color: 'FF6B7280' }));
         return wb.xlsx.writeBuffer();
       }
