@@ -794,10 +794,13 @@
           const w = make(k.sheet, W ? [6, 13, 26, 42, 14, 12] : [6, 13, 26, 46, 14]); w.views = [{ state: 'frozen', ySplit: 4 }];
           head(w, nc, [s.name, (W ? 'รายรับประจำเดือน ' : 'ใบแจ้งหนี้ประจำเดือน ') + label + ' · ข้อมูลเมื่อ ' + d.loadedAt]);
           put(w, 4, ['No.', 'วันที่', 'ชื่อ', 'รายการตรวจ', 'ราคา'].concat(W ? ['รับเงิน'] : []), { bold: true, fill: 'FF6F42C1', color: 'FFFFFFFF', al: Array(6).fill('center') });
+          const TINT = { cash: ['FFD1F5DD', 'FF14532D'], transfer: ['FFD6E6FF', 'FF1E3A8A'], other: ['FFE5E7EB', 'FF374151'], none: ['FFFDE9B8', 'FF7C2D12'] };   // [v4.58] เงินสด = เขียว · เงินโอน = ฟ้า · ไม่ระบุ = เหลือง
+          const tint = (c, p) => { const t = TINT[p] || TINT.other; c.fill = fill(t[0]); c.font = { name: F, size: 10, bold: true, color: { argb: t[1] } }; };
           let r = 5, gross = 0;
           k.rows.forEach((x, i) => {
             const p = x.full != null ? x.full : x.price, day = String(x.date || '').match(/^(\d{4})-(\d\d)-(\d\d)$/); gross += p;
             put(w, r++, [i + 1, day ? new Date(Date.UTC(+day[1], day[2] - 1, +day[3])) : 'ไม่ระบุ', String(x.name || ''), String(x.tests || ''), p].concat(W ? [PAY[x.pay || 'none'] || PAY.other] : []), { al: ['center', 'center', 'left', 'left', 'right', 'center'], fmt: [, 'dd/mm/yyyy', , , M] });
+            if (W) tint(w.getCell(r - 1, 6), x.pay || 'none');
           });
           gross = r2(gross); const net = r2(s.total.amount), disc = r2(gross - net), end = r - 1;
           const foot = (t, v, o) => { put(w, r, [t, '', '', '', v].concat(W ? [''] : []), Object.assign({ bold: true, al: ['right', , , , 'right'], fmt: [, , , , M] }, o)); w.mergeCells(r, 1, r, 4); return r++; };
@@ -810,6 +813,7 @@
             ['cash', 'transfer', 'other', 'none'].forEach(c => {
               const v = r2(dr ? s.total.pay[c] || 0 : by[PAY[c]] || 0); if (!v && c !== 'cash' && c !== 'transfer') return;
               foot(PAY[c], dr ? v : { formula: 'SUMIF(F5:F' + end + ',"' + PAY[c] + '",E5:E' + end + ')', result: v }, { bold: false });
+              tint(w.getCell(r - 1, 1), c); tint(w.getCell(r - 1, 5), c); tint(w.getCell(r - 1, 6), c);
               k.memo += (k.memo ? ' · ' : '') + PAY[c] + ' ' + baht(v);
             });
           }
