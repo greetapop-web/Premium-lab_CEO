@@ -109,10 +109,13 @@
       .cq-c { background:#fff; border-radius:16px; margin-bottom:10px; overflow:hidden; }
       .cq-h { display:flex; width:100%; align-items:center; gap:10px; padding:14px; min-height:64px; border:0; background:none; font:inherit; color:inherit; text-align:left; }
       .cq-h .sw { width:12px; height:12px; border-radius:4px; flex:none; } .cq-n { flex:1; min-width:0; } .cq-n b { display:block; font-size:1.05rem; font-weight:600; } .cq-n small { color:var(--ink2); font-size:.84rem; }
-      .cq-a { font-size:1.15rem; font-weight:700; white-space:nowrap; } .cq-a small { font-size:.8rem; font-weight:400; } .cq-v { color:var(--muted); transition:transform .15s; } .cq-c.on .cq-v { transform:rotate(180deg); }
+      .cq-a { font-size:1.15rem; font-weight:700; white-space:nowrap; } .cq-a small { font-size:.8rem; font-weight:400; } .cq-v { color:var(--muted); transition:transform .15s; } .cq-c.on > .cq-h .cq-v, .cq-g.on .cq-v { transform:rotate(180deg); }
       .cq-l { display:none; border-top:1px solid var(--line); padding:0 14px 12px; } .cq-c.on .cq-l { display:block; }
       .cq-r { display:grid; grid-template-columns:1fr auto; gap:1px 10px; padding:10px 0; border-bottom:1px solid var(--line); } .cq-r b { font-weight:600; font-size:1rem; grid-column:1; } .cq-d { grid-column:1 / -1; font-size:.8rem; color:var(--muted); }
       .cq-p { font-weight:600; } .cq-t { grid-column:1 / -1; font-size:.9rem; color:var(--ink2); overflow-wrap:anywhere; }
+      .cq-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; } .cq-2 div { background:var(--soft); border-radius:12px; padding:8px 12px; font-size:.86rem; color:var(--ink2); } .cq-s .cq-2 b { font-size:1.2rem; }
+      .cq-gh { display:flex; width:100%; align-items:center; gap:10px; min-height:52px; padding:8px 0; border:0; border-bottom:1px solid var(--line); background:none; font:inherit; color:inherit; text-align:left; } .cq-gh .cq-n b { font-size:1rem; }
+      .cq-gl { display:none; background:#faf9fd; border-radius:0 0 12px 12px; padding:0 12px; margin-bottom:6px; } .cq-g.on .cq-gl { display:block; } .cq-gl .cq-r:last-child { border-bottom:0; }
       .cq-f { padding-top:8px; } .cq-f div { display:flex; justify-content:space-between; padding:3px 0; } .cq-f .dc { color:var(--bad); } .cq-f .nt { font-weight:700; color:var(--brand-d); font-size:1.05rem; }
       /* [v4.11] รายรับแยกตามแหล่ง */
       .srcbox { border:1px solid var(--line); border-radius:14px; padding:14px 16px 8px; margin-bottom:18px; }
@@ -386,8 +389,8 @@
             </div>
           </div>
 
-          <div class="cq" id="cq" hidden role="dialog" aria-modal="true" aria-label="สรุปคลินิกหมอ">
-            <div class="cq-top"><div><b>สรุปคลินิกหมอ</b><span id="cqSub"></span></div><button type="button" onclick="cqClose()" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
+          <div class="cq" id="cq" hidden role="dialog" aria-modal="true" aria-label="สรุปรายรับ">
+            <div class="cq-top"><div><b>สรุปรายรับ</b><span id="cqSub"></span></div><button type="button" onclick="cqClose()" aria-label="ปิด"><i class="fa-solid fa-xmark"></i></button></div>
             <div class="cq-body" id="cqBody"></div>
           </div>
 
@@ -669,7 +672,7 @@
         };
         let h = '<div class="src-h"><span class="t"><i class="fa-solid fa-layer-group me-1" style="color:var(--brand)"></i>รายรับแยกตามแหล่ง</span><span class="hint" style="margin-left:auto">แตะแต่ละแหล่งเพื่อดูเฉพาะแหล่งนั้น</span>' +
           '<button type="button" class="xl-btn" id="xlBtn" onclick="xlDownload()"><i class="fa-solid fa-file-excel"></i> ดาวน์โหลด Excel คลินิกหมอ</button>' +
-          '<button type="button" class="cq-btn" onclick="cqOpen()"' + (clinFound.length ? '' : ' disabled') + '><i class="fa-solid fa-user-doctor"></i> ดูสรุปคลินิกหมอแบบง่าย</button></div>' +
+          '<button type="button" class="cq-btn" onclick="cqOpen()"><i class="fa-solid fa-list-ul"></i> ดูสรุปรายรับแบบง่าย</button></div>' +
           '<div class="share" aria-hidden="true">' + share + '</div>' +
           '<button class="src-row total' + (S.src === 'all' ? ' active' : '') + '" onclick="setSrc(\'all\')"><i class="sw" style="background:linear-gradient(135deg,#6f42c1,#0f9d8a)"></i>' +
           '<div class="nm">รวมทุกแหล่ง<div class="sub">' + d.total.people + ' ราย · ' + d.sources.filter(s => s.found).length + ' แหล่ง' +
@@ -704,11 +707,11 @@
         b.disabled = wait || !xlClinics().some(s => s.found);
         b.title = wait ? 'รออัปเดตข้อมูลให้เสร็จก่อน' : b.disabled ? 'เดือนนี้ยังไม่มีใบเสร็จคลินิกหมอ' : '1 คลินิก 1 ชีต รวมเป็นไฟล์เดียว';
       }
-      /* ===== [v4.55] สรุปคลินิกหมอแบบดูง่าย (มือถือ/แท็บเล็ต): แตะชื่อคลินิกเพื่อกางรายการ ข้อมูลชุดเดียวกับไฟล์ Excel ===== */
+      /* ===== [v4.56] สรุปรายรับแบบดูง่าย (มือถือ/แท็บเล็ต): Walk-in (แยกตามวัน) + คลินิกหมอ แตะเพื่อกางรายการ ข้อมูลชุดเดียวกับไฟล์ Excel ===== */
       const CQ = { open: {} };
       const cqOn = () => !document.getElementById('cq').hidden;
       function cqOpen() {
-        const have = xlClinics().filter(s => s.found);
+        const have = (S.data.sources || []).filter(s => s.found);
         CQ.open = {}; if (have.length === 1) CQ.open[have[0].id] = 1;   // มีคลินิกเดียว กางให้เลย
         document.getElementById('cq').hidden = false; document.body.style.overflow = 'hidden';
         cqRender(); document.getElementById('cqBody').scrollTop = 0; navPush();
@@ -718,27 +721,40 @@
         document.getElementById('cq').hidden = true; document.body.style.overflow = ''; navReplace();
       }
       function cqTap(b) { const id = b.dataset.id; if (CQ.open[id]) delete CQ.open[id]; else CQ.open[id] = 1; b.parentNode.classList.toggle('on', !!CQ.open[id]); b.setAttribute('aria-expanded', !!CQ.open[id]); }
+      /** Walk-in มีหลายรายการ: โชว์เป็นวัน (ล่าสุดก่อน) แตะวันเพื่อดูรายชื่อ */
+      function cqDays(rows, line) {
+        const g = {}; rows.forEach(r => { const k = r.date || ''; (g[k] = g[k] || []).push(r); });
+        return Object.keys(g).sort().reverse().map(k => {
+          const l = g[k], id = 'day:' + k, on = !!CQ.open[id];
+          return '<div class="cq-g' + (on ? ' on' : '') + '"><button type="button" class="cq-gh" data-id="' + id + '" aria-expanded="' + on + '" onclick="cqTap(this)"><span class="cq-n"><b>' + (k ? esc(dayShort(k)) : 'ไม่ระบุวัน') + '</b><small>' + l.length + ' รายการ</small></span>' +
+            '<span class="cq-p">' + baht(l.reduce((t, r) => t + (r.price || 0), 0)) + '</span><i class="fa-solid fa-chevron-down cq-v"></i></button><div class="cq-gl">' +
+            l.map(r => line({ name: r.name, tests: r.tests, amt: r.price, pay: r.pay })).join('') + '</div></div>';
+        }).join('');
+      }
       function cqRender() {
         const d = S.data; if (!d || !cqOn()) return;
-        const all = xlClinics(), have = all.filter(s => s.found).sort((a, b) => b.total.amount - a.total.amount), r2 = n => Math.round(n * 100) / 100, ids = {};
+        const all = S.data.sources || [], have = all.filter(s => s.found).sort((a, b) => (a.kind === 'walkin' ? 0 : 1) - (b.kind === 'walkin' ? 0 : 1) || b.total.amount - a.total.amount), r2 = n => Math.round(n * 100) / 100, ids = {};
         all.forEach(s => { ids[s.id] = 1; });
         const none = all.filter(s => !s.found).concat(((d.prev && d.prev.sources) || []).filter(p => /^c:/.test(p.id) && p.found && !ids[p.id]));
         document.getElementById('cqSub').textContent = monthName(S.y, S.m) + ' · ข้อมูลเมื่อ ' + (d.loadedAt || '-');
-        let net = 0, ppl = 0;
+        const sumOf = l => ({ n: l.length, ppl: l.reduce((t, s) => t + s.total.people, 0), net: r2(l.reduce((t, s) => t + s.total.amount, 0)) });
+        const W = sumOf(have.filter(s => s.kind === 'walkin')), C = sumOf(have.filter(s => s.kind !== 'walkin'));
+        const line = r => '<div class="cq-r">' + (r.day ? '<span class="cq-d">' + r.day + '</span>' : '') + '<b>' + esc(r.name) + '</b><span class="cq-p">' + baht(r.amt) + '</span><span class="cq-t">' + esc(r.tests) +
+          (r.pay ? ' <span class="ptag ' + r.pay + '">' + (r.pay === 'cash' ? 'เงินสด' : r.pay === 'transfer' ? 'เงินโอน' : 'อื่น ๆ') + '</span>' : '') + '</span></div>';
         const cards = have.map(s => {
           const rows = d.rows.filter(r => r.src === s.id).map((r, i) => [r, i]).sort((a, b) => { const x = a[0].date || '9', y = b[0].date || '9'; return x < y ? -1 : x > y ? 1 : a[1] - b[1]; }).map(x => x[0]);
           const gross = r2(rows.reduce((t, r) => t + (r.full != null ? r.full : r.price), 0)), pay = r2(s.total.amount), disc = r2(gross - pay), on = !!CQ.open[s.id];
-          net += pay; ppl += s.total.people;
           return '<section class="cq-c' + (on ? ' on' : '') + '"><button type="button" class="cq-h" data-id="' + esc(s.id) + '" aria-expanded="' + on + '" onclick="cqTap(this)">' +
-            '<i class="sw" style="background:' + (s.color || '#0f9d8a') + '"></i><span class="cq-n"><b>' + esc(s.name) + '</b><small>' + s.total.people + ' ราย' + (disc > 0.5 ? ' · ลดแล้ว' + (s.discountPct ? ' ' + s.discountPct + '%' : '') : '') + '</small></span>' +
+            '<i class="sw" style="background:' + (s.color || '#0f9d8a') + '"></i><span class="cq-n"><b>' + esc(s.name) + '</b><small>' + s.total.people + ' ราย' + (s.kind !== 'walkin' && disc > 0.5 ? ' · ลดแล้ว' + (s.discountPct ? ' ' + s.discountPct + '%' : '') : '') + '</small>' + (s.kind === 'walkin' ? payLine(s.total.pay) : '') + '</span>' +
             '<span class="cq-a">' + baht(pay) + '<small> บาท</small></span><i class="fa-solid fa-chevron-down cq-v"></i></button><div class="cq-l">' +
-            rows.map(r => '<div class="cq-r"><span class="cq-d">' + (r.date ? esc(dayShort(r.date)) : 'ไม่ระบุวัน') + '</span><b>' + esc(r.name) + '</b><span class="cq-p">' + baht(r.full != null ? r.full : r.price) + '</span><span class="cq-t">' + esc(r.tests) + '</span></div>').join('') +
+            (s.kind === 'walkin' ? cqDays(rows, line) : rows.map(r => line({ day: r.date ? esc(dayShort(r.date)) : 'ไม่ระบุวัน', name: r.name, tests: r.tests, amt: r.full != null ? r.full : r.price })).join('')) +
             '<div class="cq-f">' + (disc > 0.5 ? '<div><span>ยอดรวม</span><span>' + baht(gross) + '</span></div><div class="dc"><span>ส่วนลด' + (s.discountPct ? ' ' + s.discountPct + '%' : '') + '</span><span>-' + baht(disc) + '</span></div>' : '') +
             '<div class="nt"><span>รวมเป็นเงินทั้งหมด</span><span>' + baht(pay) + ' บาท</span></div></div></div></section>';
         }).join('');
-        document.getElementById('cqBody').innerHTML = '<div class="cq-w"><div class="cq-s"><span>รวมคลินิกหมอ ' + have.length + ' แห่ง · ' + ppl + ' ราย</span><b>' + baht(r2(net)) + ' <small>บาท</small></b></div>' +
-          (cards ? '<p class="cq-hint">แตะชื่อคลินิกเพื่อดูรายการ</p>' + cards : '<p class="cq-hint">เดือนนี้ยังไม่มีใบเสร็จคลินิกหมอ</p>') +
-          (none.length ? '<p class="cq-hint">ยังไม่มีใบเสร็จเดือนนี้: ' + none.map(s => esc(s.name)).join(', ') + '</p>' : '') + '</div>';
+        document.getElementById('cqBody').innerHTML = '<div class="cq-w"><div class="cq-s"><span>รายรับรวม ' + (W.ppl + C.ppl) + ' ราย</span><b>' + baht(r2(W.net + C.net)) + ' <small>บาท</small></b>' +
+          '<div class="cq-2"><div>Walk-in<b>' + (W.n ? baht(W.net) : '–') + '</b></div><div>คลินิกหมอ ' + C.n + ' แห่ง<b>' + (C.n ? baht(C.net) : '–') + '</b></div></div></div>' +
+          (cards ? '<p class="cq-hint">แตะเพื่อดูรายการ</p>' + cards : '<p class="cq-hint">เดือนนี้ยังไม่มีข้อมูลรายรับ</p>') +
+          (none.length ? '<p class="cq-hint">ยังไม่มีข้อมูลเดือนนี้: ' + none.map(s => esc(s.name)).join(', ') + '</p>' : '') + '</div>';
       }
 
       async function xlDownload() {
